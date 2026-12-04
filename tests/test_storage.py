@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import inspect
 
 from smartstock.storage import (
-    archive_source_files, finish_etl_run, get_engine, load_frames, read_source_archive_manifest, read_source_file, read_table, register_source_batch,
+    archive_source_files, finish_etl_run, get_engine, load_frames, read_source_archive_manifest, read_source_file, read_table, register_source_batch, restore_source_batch,
     start_etl_run, upgrade_schema,
 )
 
@@ -302,6 +302,11 @@ def test_source_batch_archive_is_immutable_and_replayable(tmp_path):
         archive_manifest = read_source_archive_manifest(engine, batch_id)
         assert archive_manifest.iloc[0]["file_name"] == "sales.csv"
         assert archive_manifest.iloc[0]["size_bytes"] == len(payload)
+        restored_dir = tmp_path / "restored"
+        restored = restore_source_batch(engine, batch_id, restored_dir)
+        assert restored[0]["sha256"] == manifest[0]["sha256"]
+        assert (restored_dir / "sales.csv").read_bytes() == payload
+        assert restore_source_batch(engine, batch_id, restored_dir)[0]["file"] == "sales.csv"
         assert archive_source_files(engine, batch_id, data_dir, manifest) == (0, 0)
         archived = read_table(engine, "source_batch_files")
         assert len(archived) == 1
