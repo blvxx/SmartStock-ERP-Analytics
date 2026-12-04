@@ -73,3 +73,15 @@ Never put real customer, supplier, employee, contract, document or tax identifie
 | stockout_exposure_value | Seven-day recent gross-margin proxy when stock is below target |
 
 These are management estimates, not accounting postings. The 25% carrying-cost rate, 30-day target and seven-day exposure horizon are explicit demo assumptions. Stockout exposure is not observed lost revenue: actual lost sales require availability, substitution and unfulfilled-demand data.
+
+## Power BI semantic views
+
+Migration `20261204_0007` publishes read-only views intended as a stable reporting contract:
+
+- `vw_dim_product`: product attributes and default unit cost/lead time.
+- `vw_dim_warehouse`: warehouse labels.
+- `vw_fact_sales`: sales/returns at source document line grain, enriched with product and warehouse names.
+- `vw_fact_inventory`: stock snapshots at product/warehouse/date grain with calculated inventory value.
+- `vw_inventory_economics`: latest working-capital, excess/shortage and cost-at-risk measures.
+
+Use the source document line as the sales fact grain and the snapshot/product/warehouse tuple as the inventory fact grain. Do not join sales and inventory facts directly at row level; aggregate each fact to the intended reporting dimensions first to avoid fan-out.
