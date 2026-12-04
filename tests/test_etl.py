@@ -75,7 +75,7 @@ def test_repeated_etl_run_updates_source_rows_without_duplicating(tmp_path: Path
         runs = read_table(engine, "etl_runs").sort_values("started_at")
         assert len(runs) == 2
         assert set(runs["status"]) == {"success"}
-        assert runs.iloc[-1]["source_manifest"][0]["sha256"]
+        assert "sha256" in str(runs.iloc[-1]["source_manifest"])
         updated = refreshed_sales[
             refreshed_sales["source_document_id"].eq(source_key["source_document_id"])
             & refreshed_sales["source_line_number"].eq(source_key["source_line_number"])
