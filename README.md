@@ -72,6 +72,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - ABC classification by cumulative revenue share and XYZ classification by monthly demand coefficient of variation.
 - Inventory snapshots, average inventory, turnover and days inventory outstanding (DIO).
 - Inventory economics mart: stock working capital at cost, days of cover, excess stock above a 30-day demand target, shortage value, annualized holding-cost estimate and seven-day gross-margin exposure proxy.
+- SKU-level priority mart: independent ABC classes by revenue and gross profit, XYZ demand variability and inventory exposure combined into transparent P1–P4 planner review queues.
 - Reorder point and suggested replenishment quantity using configurable lead time and service-level z-score.
 - Demand forecasting baselines: last observation, 7-day moving average, 7-day seasonal naive, Croston and Syntetos-Boylan Approximation (SBA) for intermittent demand.
 - Expanding-window time-series backtesting with MAE, RMSE and WAPE; forecasts are selected per product by lowest validation WAPE.
@@ -83,7 +84,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - 1C query templates for sales, returns, products and warehouses, plus a detailed exchange contract and SKD guide.
 - Pytest tests, SQLite/PostgreSQL integration coverage and GitHub Actions CI.
 
-The dashboard supports date and warehouse filters for sales KPIs and replenishment risk. Forecasts are currently product-level across all warehouses. The ETL history shows batch IDs and whether an exact source replay was detected. When supplied, the source name and normalized watermark are recorded in ETL history; the source_checkpoints table exposes the latest successful cursor per source.
+The dashboard supports date and warehouse filters for sales KPIs and replenishment risk. The SKU priority queue is aggregated across warehouses and filtered to products present in the selected warehouse. Forecasts are currently product-level across all warehouses. The ETL history shows batch IDs and whether an exact source replay was detected. When supplied, the source name and normalized watermark are recorded in ETL history; the source_checkpoints table exposes the latest successful cursor per source.
 
 ## Forecasting methodology
 
