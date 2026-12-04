@@ -163,6 +163,9 @@ def run_etl(
         abc_history = abc_xyz.copy()
         if not abc_history.empty and snapshot_date is not None:
             abc_history.insert(0, "snapshot_date", pd.to_datetime(snapshot_date).date() if not hasattr(snapshot_date, "year") else snapshot_date)
+        forecast_evaluation_history = forecast_evaluation.copy()
+        if not forecast_evaluation_history.empty and snapshot_date is not None:
+            forecast_evaluation_history.insert(0, "snapshot_date", pd.to_datetime(snapshot_date).date() if not hasattr(snapshot_date, "year") else snapshot_date)
 
         load_frames(engine, {
             "sales": sales,
@@ -183,6 +186,7 @@ def run_etl(
             "procurement_plan_history": procurement_history,
             "inventory_priority_history": priority_history,
             "abc_xyz_history": abc_history,
+            "forecast_evaluation_history": forecast_evaluation_history,
         })
         checkpoint = None
         if normalized_watermark is not None:
