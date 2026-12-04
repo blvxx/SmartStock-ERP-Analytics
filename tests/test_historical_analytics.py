@@ -63,7 +63,7 @@ def test_planning_and_classification_snapshots_are_idempotent(tmp_path: Path):
                 name: connection.execute(text(f"SELECT COUNT(*) FROM {name}")).scalar_one()
                 for name in (
                     "replenishment_history", "procurement_plan_history",
-                    "inventory_priority_history", "abc_xyz_history",
+                    "inventory_priority_history", "abc_xyz_history", "forecast_evaluation_history",
                 )
             }
             assert second_counts == first_counts
@@ -71,6 +71,9 @@ def test_planning_and_classification_snapshots_are_idempotent(tmp_path: Path):
                 SELECT COUNT(*) FROM vw_inventory_snapshot_trends
                 WHERE previous_stock_quantity IS NOT NULL
             """)).scalar_one()
+            inventory_rows = connection.execute(text("SELECT COUNT(*) FROM inventory")).scalar_one()
+            trend_view_rows = connection.execute(text("SELECT COUNT(*) FROM vw_inventory_snapshot_trends")).scalar_one()
+            assert trend_view_rows == inventory_rows
             assert trend_rows >= 0
             accuracy_rows = connection.execute(text("SELECT COUNT(*) FROM vw_forecast_accuracy_history")).scalar_one()
             assert accuracy_rows == second_counts["forecast_evaluation_history"]
