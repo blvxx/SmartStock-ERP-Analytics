@@ -9,7 +9,7 @@ from typing import Any
 
 import pandas as pd
 from sqlalchemy import (
-    Column, DateTime, Index, Integer, JSON, LargeBinary, MetaData, String, Table, Text,
+    Column, DateTime, ForeignKey, Index, Integer, JSON, LargeBinary, MetaData, String, Table, Text,
     create_engine, insert, select, text, update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -37,7 +37,7 @@ SOURCE_BATCHES = Table(
 SOURCE_BATCH_FILES = Table(
     "source_batch_files",
     AUDIT_METADATA,
-    Column("batch_id", String(36), primary_key=True),
+    Column("batch_id", String(36), ForeignKey("source_batches.batch_id"), primary_key=True),
     Column("file_name", String(255), primary_key=True),
     Column("sha256", String(64), nullable=False),
     Column("size_bytes", Integer, nullable=False),
@@ -198,6 +198,7 @@ def read_source_file(engine: Engine, batch_id: str, file_name: str) -> bytes:
     if row is None:
         raise FileNotFoundError(f"No archived source file {file_name!r} for batch {batch_id}")
     return bytes(row.content)
+
 
 def start_etl_run(
     engine: Engine,
