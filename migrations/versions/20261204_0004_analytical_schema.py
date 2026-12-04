@@ -24,7 +24,12 @@ def _create_preserving_legacy(name: str, *columns) -> None:
     if inspector.has_table(legacy_name):
         raise RuntimeError(f"Refusing to overwrite existing migration backup: {legacy_name}")
     old_columns = {column["name"] for column in inspector.get_columns(name)}
+    old_indexes = inspector.get_indexes(name)
     op.rename_table(name, legacy_name)
+    # Index names are schema-global on PostgreSQL; drop legacy indexes after the
+    # table rename so the new versioned table can own its primary/unique indexes.
+    for index in old_indexes:
+        op.drop_index(index["name"], table_name=legacy_name)
     op.create_table(name, *columns)
     new_columns = {column.name for column in columns if isinstance(column, sa.Column)}
     shared = sorted(old_columns & new_columns)
