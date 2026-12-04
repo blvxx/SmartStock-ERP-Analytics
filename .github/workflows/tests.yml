@@ -8,6 +8,22 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: smartstock_test
+          POSTGRES_USER: smartstock
+          POSTGRES_PASSWORD: smartstock
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smartstock -d smartstock_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      SMARTSTOCK_TEST_DATABASE_URL: postgresql+psycopg://smartstock:smartstock@localhost:5432/smartstock_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,7 +37,7 @@ jobs:
           pip install -e .
       - name: Generate synthetic data
         run: python -m smartstock.cli generate
-      - name: Run unit tests
+      - name: Run unit and database integration tests
         run: pytest -q
       - name: Run ETL smoke test
         run: python -m smartstock.cli run
