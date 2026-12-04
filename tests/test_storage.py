@@ -5,7 +5,10 @@ import pytest
 
 from sqlalchemy import inspect
 
-from smartstock.storage import finish_etl_run, get_engine, load_frames, read_table, start_etl_run, upgrade_schema
+from smartstock.storage import (
+    finish_etl_run, get_engine, load_frames, read_table, register_source_batch,
+    start_etl_run, upgrade_schema,
+)
 
 
 def _roundtrip(database_url: str):
@@ -106,7 +109,6 @@ def test_upsert_rejects_missing_business_key():
         engine.dispose()
 
 
-
 def test_etl_run_audit_roundtrip_on_sqlite():
     engine = get_engine("sqlite:///:memory:")
     try:
@@ -138,21 +140,60 @@ def test_etl_run_audit_roundtrip_on_postgresql():
         engine.dispose()
 
 
+def test_source_batch_registry_detects_exact_replay_on_sqlite():
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        manifest = [{"file": "sales.csv", "size_bytes": 128, "sha256": "abc"}]
+        first_id, first_duplicate = register_source_batch(engine, manifest)
+        second_id, second_duplicate = register_source_batch(engine, manifest)
+        assert first_id == second_id
+        assert first_duplicate is False
+        assert second_duplicate is True
+        batches = read_table(engine, "source_batches")
+        assert len(batches) == 1
+        assert batches.iloc[0]["delivery_count"] == 2
+        assert len(batches.iloc[0]["manifest_sha256"]) == 64
+    finally:
+        engine.dispose()
 
-def test_alembic_upgrade_creates_versioned_audit_schema(tmp_path):
+
+def test_source_batch_registry_detects_exact_replay_on_postgresql():
+    database_url = os.getenv("SMARTSTOCK_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("PostgreSQL integration URL is not configured")
+    engine = get_engine(database_url)
+    try:
+        manifest = [{"file": "pg-sales.csv", "size_bytes": 256, "sha256": "pg-abc"}]
+        first_id, first_duplicate = register_source_batch(engine, manifest)
+        second_id, second_duplicate = register_source_batch(engine, manifest)
+        assert first_id == second_id
+        assert first_duplicate is False
+        assert second_duplicate is True
+        batches = read_table(engine, "source_batches")
+        selected = batches[batches["batch_id"].eq(first_id)]
+        assert len(selected) == 1
+        assert selected.iloc[0]["delivery_count"] == 2
+    finally:
+        engine.dispose()
+
+
+def test_alembic_upgrade_creates_versioned_audit_and_batch_schema(tmp_path):
     database_url = f"sqlite:///{tmp_path / 'migrated.db'}"
     upgrade_schema(database_url)
     engine = get_engine(database_url)
     try:
         inspector = inspect(engine)
         assert inspector.has_table("etl_runs")
+        assert inspector.has_table("source_batches")
         assert inspector.has_table("alembic_version")
+        assert {column["name"] for column in inspector.get_columns("etl_runs")} >= {
+            "source_batch_id", "duplicate_delivery",
+        }
     finally:
         engine.dispose()
 
 
-
-def test_postgresql_alembic_upgrade_records_schema_revision():
+def test_postgresql_alembic_upgrade_records_batch_schema_revision():
     database_url = os.getenv("SMARTSTOCK_TEST_DATABASE_URL")
     if not database_url:
         pytest.skip("PostgreSQL integration URL is not configured")
@@ -161,6 +202,10 @@ def test_postgresql_alembic_upgrade_records_schema_revision():
     try:
         inspector = inspect(engine)
         assert inspector.has_table("etl_runs")
+        assert inspector.has_table("source_batches")
         assert inspector.has_table("alembic_version")
+        assert {column["name"] for column in inspector.get_columns("etl_runs")} >= {
+            "source_batch_id", "duplicate_delivery",
+        }
     finally:
         engine.dispose()
