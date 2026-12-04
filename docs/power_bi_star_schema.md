@@ -21,7 +21,12 @@ The date key is an ISO date string (`YYYY-MM-DD`) for cross-database compatibili
 | `vw_star_fact_inventory` | One product × warehouse × snapshot date | Stock quantity, unit cost, inventory value |
 | `vw_star_fact_replenishment` | One current product × warehouse planning row; `snapshot_date` is descriptive, not a historical key | Current stock, demand, safety stock, reorder point, stockout flag, suggested quantity |
 | `vw_star_fact_forecast` | One product × forecast date | Forecast quantity, model, validation WAPE |
-| `vw_star_fact_procurement` | One current product × warehouse procurement proposal; `snapshot_date` is descriptive, not a historical key | Supplier, priority, inbound quantities, order quantity/value, budget status |
+| `vw_star_fact_procurement` | One current product × warehouse procurement proposal | Supplier, priority, inbound quantities, order quantity/value, budget status |
+| `vw_star_fact_replenishment_history` | One product × warehouse × snapshot date | Historical stock, demand, safety stock, reorder point and recommendation |
+| `vw_star_fact_procurement_history` | One product × warehouse × snapshot date | Historical supplier, inbound, order and budget decisions |
+| `vw_star_fact_inventory_priority_history` | One product × snapshot date | Historical ABC/XYZ, inventory exposure and P1–P4 priority |
+| `vw_star_fact_abc_xyz_history` | One product × snapshot date | Historical revenue ABC and demand XYZ classifications |
+| `vw_forecast_vs_actual` | One product × retained forecast date | Forecast, actual gross SALE demand, absolute error and APE when defined |
 
 The existing `vw_fact_sales` and `vw_fact_inventory` enriched views remain available for backward compatibility. The `vw_star_fact_*` views intentionally expose foreign keys and measures without joining dimensions into facts.
 
@@ -32,7 +37,7 @@ Create one-to-many, single-direction relationships from dimensions to facts:
 - `vw_dim_product[product_id]` → each fact's `product_id`.
 - `vw_dim_warehouse[warehouse_id]` → inventory, replenishment and procurement facts' `warehouse_id`.
 - `vw_dim_date[date_key]` → each fact's `date_key`.
-- `vw_dim_supplier[supplier_id]` → `vw_star_fact_procurement[supplier_id]`.
+- `vw_dim_supplier[supplier_id]` → current and historical procurement facts' `supplier_id`.
 
 Sales, forecast, replenishment and procurement are not warehouse-grained in every source contract; do not fabricate warehouse keys where they do not exist. Avoid fact-to-fact relationships and many-to-many joins. Build measures on each fact independently to prevent fan-out.
 
@@ -51,6 +56,9 @@ Returns are retained in the sales fact with signed amounts. The sample Sales Rev
 
 ## Refresh and limitations
 
-Run the ETL before refreshing the Power BI dataset. These are SQL views over current source/mart tables, not persisted historical snapshots or a slowly changing dimension model. Sales, inventory and forecast source facts retain their documented natural grains; replenishment and procurement marts are rebuilt to the latest current product/warehouse proposal, so their date columns do not provide historical proposal snapshots. Product and warehouse attributes represent their current loaded values; historical attribute changes are not tracked. Forecasts are product-level across all warehouses in the current pipeline. Procurement facts are planning proposals, not posted purchase orders.
+Run the ETL before refreshing the Power BI dataset. The current replenishment and procurement marts are rebuilt to the latest proposal. Historical planning/classification snapshots are persisted in separate `*_history` tables and exposed as dedicated facts; reruns for a date are idempotent. `vw_forecast_vs_actual` compares the currently retained forecast horizon with actual gross SALE demand (returns excluded). It is not a forecast-vintage ledger, so forecast versions from earlier runs are not yet retained. Product and warehouse attributes represent their current loaded values; historical attribute changes are not tracked. Forecasts are product-level across all warehouses in the current pipeline. Procurement facts are planning proposals, not posted purchase orders.
 
 Connect Power BI to the same PostgreSQL database for shared/team reporting. SQLite is suitable for local development; Power BI's SQLite connector availability depends on the installed connector/driver, so PostgreSQL is the recommended shared BI endpoint.
+
+
+For snapshot write semantics, transactional guarantees and history limitations, see [historical analytics](historical_analytics.md).
