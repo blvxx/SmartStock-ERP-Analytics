@@ -44,6 +44,7 @@ SOURCE_BATCH_FILES = Table(
     Column("content", LargeBinary, nullable=False),
     Column("archived_at", DateTime(timezone=True), nullable=False),
 )
+Index("ix_source_batch_files_sha256", SOURCE_BATCH_FILES.c.sha256)
 ETL_RUNS = Table(
     "etl_runs",
     AUDIT_METADATA,
