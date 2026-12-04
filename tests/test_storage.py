@@ -217,6 +217,48 @@ def test_postgresql_alembic_upgrade_records_batch_schema_revision():
         engine.dispose()
 
 
+def test_migration_preserves_previously_etl_managed_tables(tmp_path):
+    from pathlib import Path
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import text
+
+    database_url = f"sqlite:///{tmp_path / 'legacy.db'}"
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
+    command.upgrade(config, "20261204_0003")
+
+    engine = get_engine(database_url)
+    try:
+        pd.DataFrame([{"product_id": "LEGACY-P1", "product_name": "Старый товар", "unit_cost": 42.0}]).to_sql(
+            "products", engine, index=False
+        )
+        pd.DataFrame([{
+            "source_document_id": "LEGACY-D1", "source_line_number": 1,
+            "product_id": "LEGACY-P1", "quantity": 3.0, "revenue": 150.0,
+        }]).to_sql("sales", engine, index=False)
+        with engine.begin() as conn:
+            conn.execute(text(
+                "CREATE UNIQUE INDEX uq_sales_source_document_id_source_line_number "
+                "ON sales (source_document_id, source_line_number)"
+            ))
+    finally:
+        engine.dispose()
+
+    upgrade_schema(database_url)
+    engine = get_engine(database_url)
+    try:
+        assert read_table(engine, "products").iloc[0]["product_id"] == "LEGACY-P1"
+        assert read_table(engine, "sales").iloc[0]["source_document_id"] == "LEGACY-D1"
+        assert read_table(engine, "_legacy_0004_products").iloc[0]["product_id"] == "LEGACY-P1"
+        assert read_table(engine, "_legacy_0004_sales").iloc[0]["source_document_id"] == "LEGACY-D1"
+        assert inspect(engine).get_pk_constraint("sales")["constrained_columns"] == [
+            "source_document_id", "source_line_number",
+        ]
+    finally:
+        engine.dispose()
+
+
 def test_derived_refresh_preserves_versioned_schema_and_clears_stale_rows(tmp_path):
     database_url = f"sqlite:///{tmp_path / 'derived-schema.db'}"
     upgrade_schema(database_url)
