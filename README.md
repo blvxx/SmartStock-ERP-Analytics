@@ -57,7 +57,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - Idempotent source loads using database-enforced business keys and native SQLite/PostgreSQL upserts; repeat deliveries update existing rows.
 - ETL run audit log with start/end status, row-count metrics, source file sizes and SHA-256 checksums, and captured failure messages.
 - Transactional load batches: source upserts and derived mart rebuilds commit or roll back together.
-- Explicit treatment of returns: negative sales rows are retained for financial analysis, but returns are excluded from gross demand forecasting.
+- Explicit treatment of returns: negative sales rows are retained for financial analysis, but returns are excluded from gross demand forecasting, replenishment demand and XYZ demand-variability calculations.
 - Data-quality checks across sales, returns, product/warehouse masters and stock snapshots: missing keys, invalid/non-finite values, signed-operation rules, duplicate business keys and unknown references.
 - Persistent ETL audit history with SHA-256 file manifests and diagnostics for failed runs.
 - Revenue, COGS, gross profit and gross margin.
@@ -71,6 +71,8 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - 1C query templates for sales, returns, products and warehouses, plus a detailed exchange contract and SKD guide.
 - ETL run history with SHA-256 source manifests and captured failures.
 - Pytest tests, SQLite/PostgreSQL integration coverage and GitHub Actions CI.
+
+The dashboard supports date and warehouse filters for sales KPIs and replenishment risk. Forecasts are currently product-level across all warehouses.
 
 ## Forecasting methodology
 
