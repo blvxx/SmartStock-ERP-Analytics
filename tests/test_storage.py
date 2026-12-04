@@ -207,6 +207,7 @@ def test_postgresql_alembic_upgrade_records_batch_schema_revision():
         inspector = inspect(engine)
         assert inspector.has_table("etl_runs")
         assert inspector.has_table("source_batches")
+        assert inspector.has_table("source_batch_files")
         assert inspector.has_table("alembic_version")
         assert {column["name"] for column in inspector.get_columns("etl_runs")} >= {
             "source_batch_id", "duplicate_delivery",
