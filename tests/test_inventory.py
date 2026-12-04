@@ -42,3 +42,25 @@ def test_empty_inventory_returns_a_stable_schema():
     )
     assert result.empty
     assert result.columns.tolist() == REPLENISHMENT_COLUMNS
+
+
+def test_returns_do_not_reduce_gross_demand_for_replenishment():
+    import pandas as pd
+    from smartstock.inventory import build_replenishment
+
+    inventory = pd.DataFrame([{
+        "snapshot_date": "2026-01-01",
+        "product_id": "P1",
+        "warehouse_id": "W1",
+        "stock_quantity": 100,
+        "unit_cost": 10,
+    }])
+    sales = pd.DataFrame([
+        {"date": "2026-01-01", "product_id": "P1", "warehouse_id": "W1", "quantity": 10, "operation_type": "SALE"},
+        {"date": "2026-01-01", "product_id": "P1", "warehouse_id": "W1", "quantity": -5, "operation_type": "RETURN"},
+    ])
+    products = pd.DataFrame([{
+        "product_id": "P1", "product_name": "Товар", "category": "Категория", "lead_time_days": 5,
+    }])
+    result = build_replenishment(inventory, sales, products)
+    assert result.iloc[0]["avg_daily_demand"] == 10
