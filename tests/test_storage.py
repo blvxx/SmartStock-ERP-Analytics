@@ -311,6 +311,11 @@ def test_source_batch_archive_is_immutable_and_replayable(tmp_path):
         assert restored[0]["sha256"] == manifest[0]["sha256"]
         assert (restored_dir / "sales.csv").read_bytes() == payload
         assert restore_source_batch(engine, batch_id, restored_dir)[0]["file"] == "sales.csv"
+        (restored_dir / "sales.csv").write_bytes(b"tampered")
+        with pytest.raises(FileExistsError, match="Refusing to overwrite"):
+            restore_source_batch(engine, batch_id, restored_dir)
+        with pytest.raises(ValueError, match="must be a UUID"):
+            restore_source_batch(engine, "../escape", tmp_path / "unsafe")
         assert archive_source_files(engine, batch_id, data_dir, manifest) == (0, 0)
         archived = read_table(engine, "source_batch_files")
         assert len(archived) == 1
