@@ -13,7 +13,7 @@ from .forecasting import run_forecasting
 from .inventory import build_replenishment
 from .metrics import add_sales_metrics
 from .segmentation import build_abc_xyz
-from .storage import finish_etl_run, get_engine, load_frames, start_etl_run
+from .storage import finish_etl_run, get_engine, load_frames, start_etl_run, upgrade_schema
 
 
 def _source_manifest(data_dir: Path, filenames: list[str]) -> list[dict]:
@@ -44,6 +44,7 @@ def _tag_rejects(frame: pd.DataFrame, source_table: str) -> pd.DataFrame:
 
 def run_etl(data_dir: Path, database_url: str) -> dict:
     required = ["sales.csv", "products.csv", "warehouses.csv", "inventory.csv"]
+    upgrade_schema(database_url)
     engine = get_engine(database_url)
     run_id = start_etl_run(engine, _source_manifest(data_dir, required))
     try:
