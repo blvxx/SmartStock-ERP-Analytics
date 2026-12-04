@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-MODEL_NAMES = ("naive", "moving_average_7", "seasonal_naive_7")
+MODEL_NAMES = ("naive", "moving_average_7", "seasonal_naive_7", "croston", "sba")
 
 
 def build_daily_demand(sales: pd.DataFrame) -> pd.DataFrame:
@@ -33,6 +33,28 @@ def build_daily_demand(sales: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(result, ignore_index=True) if result else pd.DataFrame(columns=columns)
 
 
+def _croston_rate(train: np.ndarray, alpha: float = 0.1, bias_adjusted: bool = False) -> float:
+    """Croston intermittent-demand rate; SBA applies the standard small-sample correction."""
+    if not 0 < alpha <= 1:
+        raise ValueError("Croston alpha must be in (0, 1]")
+    values = np.maximum(np.asarray(train, dtype=float), 0.0)
+    nonzero = np.flatnonzero(values > 0)
+    if len(nonzero) == 0:
+        return 0.0
+    first = int(nonzero[0])
+    size_estimate = float(values[first])
+    interval_estimate = float(first + 1)
+    previous = first
+    for index in nonzero[1:]:
+        index = int(index)
+        interval = float(index - previous)
+        size_estimate = alpha * float(values[index]) + (1 - alpha) * size_estimate
+        interval_estimate = alpha * interval + (1 - alpha) * interval_estimate
+        previous = index
+    rate = size_estimate / interval_estimate
+    return rate * (1 - alpha / 2) if bias_adjusted else rate
+
+
 def _predict(train: np.ndarray, model: str, horizon: int) -> np.ndarray:
     if horizon < 1:
         raise ValueError("horizon must be positive")
@@ -46,6 +68,10 @@ def _predict(train: np.ndarray, model: str, horizon: int) -> np.ndarray:
         if len(train) < 7:
             raise ValueError("seasonal_naive_7 requires at least 7 observations")
         values = np.resize(train[-7:], horizon)
+    elif model == "croston":
+        values = np.repeat(_croston_rate(train), horizon)
+    elif model == "sba":
+        values = np.repeat(_croston_rate(train, bias_adjusted=True), horizon)
     else:
         raise ValueError(f"Unknown forecasting model: {model}")
     return np.maximum(values.astype(float), 0.0)
@@ -125,7 +151,7 @@ def build_forecasts(
         if scores.empty:
             continue
         # Deterministic tie-break: moving average, then seasonal naive, then naive.
-        priority = {"moving_average_7": 0, "seasonal_naive_7": 1, "naive": 2}
+        priority = {"croston": 0, "sba": 1, "moving_average_7": 2, "seasonal_naive_7": 3, "naive": 4}
         scores = scores.assign(_priority=scores["model"].map(priority)).sort_values(["wape", "_priority"])
         best = str(scores.iloc[0]["model"])
         predicted = _predict(values, best, horizon)
