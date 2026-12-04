@@ -25,6 +25,7 @@ try:
     inv=read_table(engine,"inventory"); abc=read_table(engine,"abc_xyz")
     replenishment=read_table(engine,"replenishment")
     economics=read_table(engine,"inventory_economics")
+    inventory_priority=read_table(engine,"inventory_priority")
     forecasts=read_table(engine,"demand_forecasts")
     evaluation=read_table(engine,"forecast_evaluation")
 except Exception:
@@ -85,6 +86,24 @@ if not economics_view.empty:
     st.caption("Целевой запас рассчитан на 30 дней спроса. Стоимость хранения — оценка по ставке 25% годовых. Экспозиция дефицита — прокси упущенной валовой маржи за 7 дней, а не фактический убыток.")
 else:
     st.info("Нет данных для оценки экономики запасов.")
+
+st.header("Коммерческий приоритет SKU")
+priority_view=inventory_priority.copy()
+if not priority_view.empty:
+    if selected_warehouse!="Все склады":
+        selected_ids=set(economics_view["product_id"].astype(str))
+        priority_view=priority_view[priority_view["product_id"].astype(str).isin(selected_ids)]
+    p1,p2,p3,p4=st.columns(4)
+    for col,level in zip((p1,p2,p3,p4),("P1","P2","P3","P4")):
+        col.metric(f"Приоритет {level}",int(priority_view["priority"].eq(level).sum()))
+    st.dataframe(
+        priority_view.sort_values(["priority","stockout_exposure_value"],ascending=[True,False]),
+        use_container_width=True,hide_index=True,
+        column_config={"priority":st.column_config.TextColumn("Приоритет"),"priority_reason":st.column_config.TextColumn("Почему",width="large")},
+    )
+    st.caption("Приоритет объединяет ABC по выручке и валовой прибыли, XYZ и экономику запасов. P1 — высокий коммерческий вклад при риске дефицита. Это очередь для проверки, не автоматический заказ.")
+else:
+    st.info("Приоритеты появятся после успешного ETL.")
 
 st.subheader("Рекомендации по пополнению")
 if not replenishment_view.empty:
