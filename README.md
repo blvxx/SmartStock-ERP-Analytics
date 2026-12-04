@@ -58,7 +58,8 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - ETL run audit log with start/end status, row-count metrics, source file sizes and SHA-256 checksums, and captured failure messages.
 - Transactional load batches: source upserts and derived mart rebuilds commit or roll back together.
 - Explicit treatment of returns: negative sales rows are retained for financial analysis, but returns are excluded from gross demand forecasting.
-- Data-quality checks for missing keys, invalid quantities/amounts, unknown product/warehouse references and duplicate source keys.
+- Data-quality checks across sales, returns, product/warehouse masters and stock snapshots: missing keys, invalid/non-finite values, signed-operation rules, duplicate business keys and unknown references.
+- Persistent ETL audit history with SHA-256 file manifests and diagnostics for failed runs.
 - Revenue, COGS, gross profit and gross margin.
 - ABC classification by cumulative revenue share and XYZ classification by monthly demand coefficient of variation.
 - Inventory snapshots, average inventory, turnover and days inventory outstanding (DIO).
