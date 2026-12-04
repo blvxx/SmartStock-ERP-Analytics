@@ -20,10 +20,17 @@ def replenishment_recommendation(current_stock: float, avg_daily_demand: float, 
     target_stock = avg_daily_demand * (lead_time_days + target_cover_days) + safety
     return {"safety_stock": safety, "reorder_point": rop, "stockout_risk": current_stock <= rop, "suggested_order_qty": math.ceil(max(0.0, target_stock-current_stock))}
 
+REPLENISHMENT_COLUMNS = [
+    "product_id", "warehouse_id", "current_stock", "snapshot_date",
+    "avg_daily_demand", "daily_demand_std", "product_name", "category",
+    "lead_time_days", "safety_stock", "reorder_point", "stockout_risk",
+    "suggested_order_qty", "stock_status",
+]
+
 def build_replenishment(inventory: pd.DataFrame, sales: pd.DataFrame, products: pd.DataFrame, target_cover_days: int = 14, z_score: float = 1.65) -> pd.DataFrame:
     """Build latest stock and reorder recommendations at product/warehouse grain."""
     if inventory.empty:
-        return pd.DataFrame()
+        return pd.DataFrame(columns=REPLENISHMENT_COLUMNS)
     inv=inventory.copy()
     inv["snapshot_date"]=pd.to_datetime(inv["snapshot_date"])
     latest=inv.sort_values("snapshot_date").groupby(["product_id","warehouse_id"],as_index=False).tail(1)
