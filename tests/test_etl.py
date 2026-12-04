@@ -24,6 +24,7 @@ def test_duplicate_and_return_sign_validation():
     accepted, rejected = validate_sales(df)
     assert len(accepted) == 2 and len(rejected) == 1
     assert set(accepted.operation_type) == {"SALE", "RETURN"}
+    assert str(accepted["source_line_number"].dtype) == "int64"
 
 
 def test_rejects_bad_source_keys_non_finite_values_and_amount_signs():
