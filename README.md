@@ -56,11 +56,12 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - Deterministic synthetic ERP extracts (fixed random seed).
 - ETL with required-column checks, finite numeric validation, source-key validation, signed operation rules, reference integrity and reject reporting.
 - Idempotent source loads using database-enforced business keys and native SQLite/PostgreSQL upserts; repeat deliveries update existing rows.
+- Content-addressed source batch registry: canonical manifest SHA-256, stable batch ID, first/last-seen timestamps and delivery count.
+- Exact replay detection: repeated deliveries of an unchanged set of input files are flagged in ETL history without creating duplicate batch records.
 - ETL run audit log with start/end status, row-count metrics, source file sizes and SHA-256 checksums, and captured failure messages.
 - Transactional load batches: source upserts and derived mart rebuilds commit or roll back together.
 - Explicit treatment of returns: negative sales rows are retained for financial analysis, but returns are excluded from gross demand forecasting, replenishment demand and XYZ demand-variability calculations.
 - Data-quality checks across sales, returns, product/warehouse masters and stock snapshots: missing keys, invalid/non-finite values, signed-operation rules, duplicate business keys and unknown references.
-- Persistent ETL audit history with SHA-256 file manifests and diagnostics for failed runs.
 - Revenue, COGS, gross profit and gross margin.
 - ABC classification by cumulative revenue share and XYZ classification by monthly demand coefficient of variation.
 - Inventory snapshots, average inventory, turnover and days inventory outstanding (DIO).
@@ -70,10 +71,9 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - 14-day daily forecast and model comparison in Streamlit.
 - SQLite by default; PostgreSQL via `DATABASE_URL`, with SQLite/PostgreSQL upsert, audit, migration and full ETL smoke tests in GitHub Actions.
 - 1C query templates for sales, returns, products and warehouses, plus a detailed exchange contract and SKD guide.
-- ETL run history with SHA-256 source manifests and captured failures.
 - Pytest tests, SQLite/PostgreSQL integration coverage and GitHub Actions CI.
 
-The dashboard supports date and warehouse filters for sales KPIs and replenishment risk. Forecasts are currently product-level across all warehouses.
+The dashboard supports date and warehouse filters for sales KPIs and replenishment risk. Forecasts are currently product-level across all warehouses. The ETL history shows batch IDs and whether an exact source replay was detected.
 
 ## Forecasting methodology
 
@@ -107,7 +107,7 @@ Create a database, then set for example:
 DATABASE_URL=postgresql+psycopg://smartstock:change_me@localhost:5432/smartstock
 ```
 
-Run `python -m smartstock.cli migrate` to apply Alembic migrations. The current versioned migration manages the ETL audit table; analytical source and mart tables are still provisioned/loaded by the ETL layer and will be brought under migrations in a later schema-hardening pass. For a managed deployment, use a dedicated least-privilege database role, secrets management and backups. Never commit credentials.
+Run `python -m smartstock.cli migrate` to apply Alembic migrations. The versioned migrations currently manage the ETL audit and source-batch registry. Analytical source and mart tables are still provisioned/loaded by the ETL layer and will be brought under migrations in a later schema-hardening pass. For a managed deployment, use a dedicated least-privilege database role, secrets management and backups. Never commit credentials.
 
 ## 1C integration boundary
 
@@ -123,7 +123,7 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 
 1. Replace example metadata references with the actual target 1C configuration and verify totals against standard reports.
 2. Add true incremental 1C extraction with watermark, overlap window, batch manifest and replay controls.
-3. Extend Alembic coverage from the ETL audit table to all source, snapshot and analytical mart tables, with controlled deployment/rollback.
+3. Extend Alembic coverage from the audit and batch registry to all source, snapshot and analytical mart tables, with controlled deployment/rollback.
 4. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
 5. Add contract tests and reconciliation against a real 1C configuration.
 6. Add a Power BI model and report once a compatible authoring environment is available.
