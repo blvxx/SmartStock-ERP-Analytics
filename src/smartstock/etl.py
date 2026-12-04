@@ -16,7 +16,8 @@ from .metrics import add_sales_metrics
 from .segmentation import build_abc_xyz
 from .storage import (
     archive_source_files, finish_etl_run, get_engine, load_frames, read_source_file, register_source_batch,
-    start_etl_run, upgrade_schema,
+    start_etl_run, upgrade_schema, advance_source_checkpoint, get_source_checkpoint,
+    normalize_watermark,
 )
 
 
@@ -50,17 +51,30 @@ def _tag_rejects(frame: pd.DataFrame, source_table: str) -> pd.DataFrame:
     return result
 
 
-def run_etl(data_dir: Path, database_url: str) -> dict:
+def run_etl(
+    data_dir: Path,
+    database_url: str,
+    source_name: str | None = None,
+    watermark: str | None = None,
+) -> dict:
     required = ["sales.csv", "products.csv", "warehouses.csv", "inventory.csv"]
     upgrade_schema(database_url)
     engine = get_engine(database_url)
     source_manifest = _source_manifest(data_dir, required)
+    normalized_watermark = normalize_watermark(watermark) if watermark is not None else None
+    if normalized_watermark is not None and not source_name:
+        source_name = "1c_export"
+    if source_name is not None and (not source_name.strip() or len(source_name.strip()) > 128):
+        engine.dispose()
+        raise ValueError("source_name must contain 1-128 non-whitespace characters")
     batch_id, duplicate_delivery = register_source_batch(engine, source_manifest)
     run_id = start_etl_run(
         engine,
         source_manifest,
         source_batch_id=batch_id,
         duplicate_delivery=duplicate_delivery,
+        source_name=source_name,
+        source_watermark=normalized_watermark,
     )
     try:
         missing = [item["file"] for item in source_manifest if item.get("status") == "missing"]
@@ -69,6 +83,13 @@ def run_etl(data_dir: Path, database_url: str) -> dict:
         archived_files, archived_bytes = archive_source_files(
             engine, batch_id, data_dir, source_manifest
         )
+        if normalized_watermark is not None:
+            current_checkpoint = get_source_checkpoint(engine, source_name)
+            if current_checkpoint and current_checkpoint["watermark_value"] > normalized_watermark:
+                raise ValueError(
+                    f"Watermark regression for {source_name}: "
+                    f"current={current_checkpoint['watermark_value']}, requested={normalized_watermark}"
+                )
 
         # Transform the exact archived bytes, not a second read from mutable paths.
         raw_sales = pd.read_csv(io.BytesIO(read_source_file(engine, batch_id, "sales.csv")))
@@ -113,6 +134,11 @@ def run_etl(data_dir: Path, database_url: str) -> dict:
             "forecast_evaluation": forecast_evaluation,
             "quality_rejects": rejects,
         })
+        checkpoint = None
+        if normalized_watermark is not None:
+            checkpoint = advance_source_checkpoint(
+                engine, source_name, normalized_watermark, batch_id, run_id
+            )
         metrics = {
             "source_rows": len(raw_sales),
             "accepted_rows": len(sales),
@@ -127,6 +153,9 @@ def run_etl(data_dir: Path, database_url: str) -> dict:
             "duplicate_delivery": duplicate_delivery,
             "archived_source_files": archived_files,
             "archived_source_bytes": archived_bytes,
+            "source_name": source_name,
+            "source_watermark": normalized_watermark,
+            "checkpoint_advanced": checkpoint["advanced"] if checkpoint else False,
         }
         finish_etl_run(engine, run_id, "success", metrics=metrics)
         return metrics
