@@ -8,7 +8,7 @@
 - **Load semantics:** source entities use dialect-native SQLite/PostgreSQL upserts inside a transaction. Re-delivery updates matching business keys instead of inserting duplicates. Product and warehouse master data are merged; historical facts are not deleted when absent from a later file.
 - **Derived layer:** ABC/XYZ, replenishment and forecast tables are rebuilt from the accepted source set. These are analytical projections, not source-of-record entities.
 - **Transform:** signed returns are retained for financial reporting; forecasts, replenishment demand and XYZ variability use gross SALE demand only.
-- **Storage:** SQLAlchemy URL selects SQLite (local default) or PostgreSQL. Unique indexes enforce source business keys at the database layer. Alembic versions ETL audit and source batch registry tables; source and analytical table DDL remains ETL-managed.
+- **Storage:** SQLAlchemy URL selects SQLite (local default) or PostgreSQL. Alembic versions the audit, source registry/archive, source entities and analytical marts. Source business keys are primary keys; source upserts are database-enforced. Derived refreshes use transactional delete-and-insert, preserving table DDL and indexes.
 - **Serving:** Streamlit reads persisted tables; SQL examples document a star-schema target.
 - **Auditability:** every ETL execution records status, timestamps, row counts, source batch ID, replay flag, input file sizes and SHA-256 hashes; failures are persisted with a bounded error message. Original bytes can be retrieved by batch ID for investigation or deterministic reprocessing.
 - **Reliability:** deterministic synthetic data, unit tests, SQLite round-trip tests, PostgreSQL service integration tests and GitHub Actions.
@@ -19,8 +19,8 @@ Each call to `load_frames` runs in one database transaction. A failure during an
 
 ## Production gaps
 
-- Extend Alembic migrations to every source and analytical table, then add controlled deployment/rollback.
-- Add archive retention policies, external object storage for large source extracts and restricted access; the current database BLOB archive is intended for portfolio-scale data, not unbounded production volumes.
+- Add schema drift checks and operational migration/rollback procedures for the versioned schema.
+- Add archive retention policies, external object storage for large source extracts and restricted access; the current database BLOB archive is intended for portfolio-scale data, not unbounded production volumes. The analytical schema is versioned through Alembic revision `20261204_0004`.
 - Implement true incremental 1C extraction using a stable watermark, overlap window and configuration-specific change/deletion handling.
 - Contract tests against a real 1C configuration (УТ/УНФ/ERP) and reconciliations against standard reports.
 - Secrets management, role separation, backups, metrics/alerts and deployment hardening.
