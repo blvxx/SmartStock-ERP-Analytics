@@ -86,7 +86,6 @@ def test_repeated_etl_run_updates_source_rows_without_duplicating(tmp_path: Path
         engine.dispose()
 
 
-
 def test_failed_etl_run_is_audited(tmp_path: Path):
     database_url = f"sqlite:///{tmp_path / 'failed-etl.db'}"
     with pytest.raises(FileNotFoundError):
@@ -100,7 +99,6 @@ def test_failed_etl_run_is_audited(tmp_path: Path):
         assert runs.iloc[0]["finished_at"] is not None
     finally:
         engine.dispose()
-
 
 
 def test_dimension_and_inventory_validators_reject_bad_source_rows():
@@ -129,3 +127,26 @@ def test_dimension_and_inventory_validators_reject_bad_source_rows():
     accepted_inventory, rejected_inventory = validate_inventory(inventory)
     assert len(accepted_inventory) == 1
     assert set(rejected_inventory["reject_reason"]) == {"duplicate_inventory_key", "negative_stock"}
+
+
+def test_etl_audit_flags_exact_source_replay(tmp_path: Path):
+    data_dir = tmp_path / "raw-replay"
+    database_url = f"sqlite:///{tmp_path / 'replay.db'}"
+    generate_demo_data(data_dir, seed=19, months=3)
+
+    first = run_etl(data_dir, database_url)
+    second = run_etl(data_dir, database_url)
+    assert first["duplicate_delivery"] is False
+    assert second["duplicate_delivery"] is True
+    assert first["source_batch_id"] == second["source_batch_id"]
+
+    engine = get_engine(database_url)
+    try:
+        runs = read_table(engine, "etl_runs").sort_values("started_at")
+        assert runs["duplicate_delivery"].tolist() == [0, 1]
+        assert runs["source_batch_id"].nunique() == 1
+        batches = read_table(engine, "source_batches")
+        assert len(batches) == 1
+        assert batches.iloc[0]["delivery_count"] == 2
+    finally:
+        engine.dispose()
