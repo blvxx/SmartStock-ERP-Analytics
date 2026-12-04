@@ -283,6 +283,21 @@ def read_source_file(engine: Engine, batch_id: str, file_name: str) -> bytes:
     return bytes(row.content)
 
 
+def read_source_archive_manifest(engine: Engine, batch_id: str | None = None) -> pd.DataFrame:
+    """List archived file metadata without loading potentially large BLOB payloads."""
+    statement = select(
+        SOURCE_BATCH_FILES.c.batch_id,
+        SOURCE_BATCH_FILES.c.file_name,
+        SOURCE_BATCH_FILES.c.sha256,
+        SOURCE_BATCH_FILES.c.size_bytes,
+        SOURCE_BATCH_FILES.c.archived_at,
+    ).order_by(SOURCE_BATCH_FILES.c.archived_at.desc(), SOURCE_BATCH_FILES.c.file_name)
+    if batch_id is not None:
+        statement = statement.where(SOURCE_BATCH_FILES.c.batch_id == batch_id)
+    with engine.connect() as conn:
+        return pd.read_sql(statement, conn)
+
+
 def start_etl_run(
     engine: Engine,
     source_manifest: list[dict[str, Any]],
