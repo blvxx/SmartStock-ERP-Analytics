@@ -20,13 +20,14 @@ def test_planning_and_classification_snapshots_are_idempotent(tmp_path: Path):
                 name: connection.execute(text(f"SELECT COUNT(*) FROM {name}")).scalar_one()
                 for name in (
                     "replenishment_history", "procurement_plan_history",
-                    "inventory_priority_history", "abc_xyz_history",
+                    "inventory_priority_history", "abc_xyz_history", "forecast_evaluation_history",
                 )
             }
             assert first_counts["replenishment_history"] > 0
             assert first_counts["procurement_plan_history"] > 0
             assert first_counts["inventory_priority_history"] > 0
             assert first_counts["abc_xyz_history"] > 0
+            assert first_counts["forecast_evaluation_history"] > 0
 
             for history, current in (
                 ("replenishment_history", "replenishment"),
@@ -66,6 +67,13 @@ def test_planning_and_classification_snapshots_are_idempotent(tmp_path: Path):
                 )
             }
             assert second_counts == first_counts
+            trend_rows = connection.execute(text("""
+                SELECT COUNT(*) FROM vw_inventory_snapshot_trends
+                WHERE previous_stock_quantity IS NOT NULL
+            """)).scalar_one()
+            assert trend_rows >= 0
+            accuracy_rows = connection.execute(text("SELECT COUNT(*) FROM vw_forecast_accuracy_history")).scalar_one()
+            assert accuracy_rows == second_counts["forecast_evaluation_history"]
     finally:
         engine.dispose()
 
