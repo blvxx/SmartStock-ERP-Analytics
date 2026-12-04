@@ -99,6 +99,12 @@ def test_forecast_actual_view_excludes_returns_from_actual_demand(tmp_path: Path
                 WHERE ABS(f.actual_quantity-s.sale_qty) > 0.000001
             """)).scalar_one()
             assert mismatches == 0
+            future_rows = connection.execute(text("""
+                SELECT COUNT(*) FROM vw_forecast_vs_actual
+                WHERE forecast_date > (SELECT MAX(date) FROM sales)
+                  AND actual_quantity IS NOT NULL
+            """)).scalar_one()
+            assert future_rows == 0
     finally:
         engine.dispose()
 
