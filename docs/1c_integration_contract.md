@@ -4,7 +4,7 @@ This document defines the boundary between a 1C infobase and SmartStock. The rep
 
 ## Exchange layout
 
-A delivery is a complete, UTF-8 CSV set for the selected extraction window:
+A delivery is a complete, UTF-8 CSV set for the selected extraction window. Query templates for sales, returns, products and warehouses are in `1c/queries`; the exact metadata and cost register must be adapted and reconciled in the target infobase:
 
 - `sales.csv` — posted sales and return lines.
 - `products.csv` — product master data.
