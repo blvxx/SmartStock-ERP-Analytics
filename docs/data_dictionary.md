@@ -40,6 +40,7 @@ All identifiers and values are synthetic. CSV files are the portable integration
 - `replenishment`: stock-risk and order-quantity suggestions.
 - `demand_forecasts`: daily per-product forecasts and selected baseline model.
 - `forecast_evaluation`: rolling holdout metrics (MAE, RMSE, WAPE).
+- `inventory_economics`: latest product/warehouse stock valuation, 30-day demand coverage, excess/shortage value and estimated carrying-cost/stockout exposure.
 - `quality_rejects`: source rows rejected with explicit reason codes.
 
 Derived tables are transactionally refreshed during each ETL load; their Alembic-managed DDL and indexes remain intact. They should not be treated as manually maintained source data.
@@ -55,3 +56,20 @@ All four source files are validated before analytical calculations. Duplicate pr
 ## Privacy
 
 Never put real customer, supplier, employee, contract, document or tax identifiers into public demo data. Hashing alone is not anonymization if records can be re-identified.
+
+## Inventory economics mart
+
+`inventory_economics` is rebuilt from the latest stock snapshot per product and warehouse plus the most recent 30 calendar days of gross SALE demand.
+
+| Field | Meaning |
+|---|---|
+| inventory_value | Current units × unit cost |
+| avg_daily_demand | Gross SALE quantity / 30 calendar days |
+| days_of_cover | Current stock / average daily demand; null when demand is zero |
+| target_stock_units | Average daily demand × 30 days |
+| excess_stock_value | Units above target × unit cost |
+| shortage_value | Units below target × unit cost |
+| annual_holding_cost_estimate | Inventory value × assumed 25% annual carrying-cost rate |
+| stockout_exposure_value | Seven-day recent gross-margin proxy when stock is below target |
+
+These are management estimates, not accounting postings. The 25% carrying-cost rate, 30-day target and seven-day exposure horizon are explicit demo assumptions. Stockout exposure is not observed lost revenue: actual lost sales require availability, substitution and unfulfilled-demand data.
