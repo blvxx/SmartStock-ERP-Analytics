@@ -87,6 +87,40 @@ def test_repeated_etl_run_updates_source_rows_without_duplicating(tmp_path: Path
         engine.dispose()
 
 
+def test_etl_transforms_archived_bytes_not_mutated_source_paths(tmp_path, monkeypatch):
+    import smartstock.etl as etl_module
+
+    data_dir = tmp_path / "mutable-source"
+    database_url = f"sqlite:///{tmp_path / 'archived-source.db'}"
+    generate_demo_data(data_dir, seed=29, months=3)
+    original_sales = pd.read_csv(data_dir / "sales.csv")
+    source_row = original_sales.iloc[0]
+    original_revenue = float(source_row["revenue"])
+    original_archive = etl_module.archive_source_files
+
+    def archive_then_mutate(engine, batch_id, source_dir, manifest):
+        result = original_archive(engine, batch_id, source_dir, manifest)
+        mutated = pd.read_csv(source_dir / "sales.csv")
+        mutated.loc[0, "revenue"] = original_revenue + 999999
+        mutated.to_csv(source_dir / "sales.csv", index=False)
+        return result
+
+    monkeypatch.setattr(etl_module, "archive_source_files", archive_then_mutate)
+    etl_module.run_etl(data_dir, database_url)
+
+    engine = get_engine(database_url)
+    try:
+        stored = read_table(engine, "sales")
+        selected = stored[
+            stored["source_document_id"].eq(source_row["source_document_id"])
+            & stored["source_line_number"].eq(source_row["source_line_number"])
+        ]
+        assert len(selected) == 1
+        assert float(selected.iloc[0]["revenue"]) == original_revenue
+    finally:
+        engine.dispose()
+
+
 def test_failed_etl_run_is_audited(tmp_path: Path):
     database_url = f"sqlite:///{tmp_path / 'failed-etl.db'}"
     with pytest.raises(FileNotFoundError):
