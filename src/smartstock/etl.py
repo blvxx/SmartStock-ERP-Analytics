@@ -14,7 +14,7 @@ from .inventory import build_replenishment
 from .metrics import add_sales_metrics
 from .segmentation import build_abc_xyz
 from .storage import (
-    finish_etl_run, get_engine, load_frames, register_source_batch,
+    archive_source_files, finish_etl_run, get_engine, load_frames, register_source_batch,
     start_etl_run, upgrade_schema,
 )
 
@@ -62,6 +62,9 @@ def run_etl(data_dir: Path, database_url: str) -> dict:
         duplicate_delivery=duplicate_delivery,
     )
     try:
+        archived_files, archived_bytes = archive_source_files(
+            engine, batch_id, data_dir, source_manifest
+        )
         missing = [name for name in required if not (data_dir / name).exists()]
         if missing:
             raise FileNotFoundError(f"Missing input files in {data_dir}: {missing}")
@@ -120,6 +123,8 @@ def run_etl(data_dir: Path, database_url: str) -> dict:
             "run_id": run_id,
             "source_batch_id": batch_id,
             "duplicate_delivery": duplicate_delivery,
+            "archived_source_files": archived_files,
+            "archived_source_bytes": archived_bytes,
         }
         finish_etl_run(engine, run_id, "success", metrics=metrics)
         return metrics
