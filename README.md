@@ -124,7 +124,7 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 
 1. Replace example metadata references with the actual target 1C configuration and verify totals against standard reports.
 2. Add true incremental 1C extraction with watermark, overlap window, batch manifest and replay controls.
-3. Extend Alembic coverage from the audit, batch registry and raw archive to all source, snapshot and analytical mart tables, with controlled deployment/rollback.
+3. Add deployment-grade retention, backup/restore and schema drift checks for the now-versioned source and analytical tables.
 4. Add configurable archive retention, external object storage for large extracts, and access controls before production use.
 4. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
 5. Add contract tests and reconciliation against a real 1C configuration.
