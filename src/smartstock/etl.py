@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 from pathlib import Path
 
 import pandas as pd
@@ -14,7 +15,7 @@ from .inventory import build_replenishment
 from .metrics import add_sales_metrics
 from .segmentation import build_abc_xyz
 from .storage import (
-    archive_source_files, finish_etl_run, get_engine, load_frames, register_source_batch,
+    archive_source_files, finish_etl_run, get_engine, load_frames, read_source_file, register_source_batch,
     start_etl_run, upgrade_schema,
 )
 
@@ -69,10 +70,11 @@ def run_etl(data_dir: Path, database_url: str) -> dict:
         if missing:
             raise FileNotFoundError(f"Missing input files in {data_dir}: {missing}")
 
-        raw_sales = pd.read_csv(data_dir / "sales.csv")
-        raw_products = pd.read_csv(data_dir / "products.csv")
-        raw_warehouses = pd.read_csv(data_dir / "warehouses.csv")
-        raw_inventory = pd.read_csv(data_dir / "inventory.csv")
+        # Transform the exact archived bytes, not a second read from mutable paths.
+        raw_sales = pd.read_csv(io.BytesIO(read_source_file(engine, batch_id, "sales.csv")))
+        raw_products = pd.read_csv(io.BytesIO(read_source_file(engine, batch_id, "products.csv")))
+        raw_warehouses = pd.read_csv(io.BytesIO(read_source_file(engine, batch_id, "warehouses.csv")))
+        raw_inventory = pd.read_csv(io.BytesIO(read_source_file(engine, batch_id, "inventory.csv")))
 
         sales, sales_rejects = validate_sales(raw_sales)
         products, product_rejects = validate_products(raw_products)
