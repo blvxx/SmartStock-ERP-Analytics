@@ -29,3 +29,16 @@ def test_build_replenishment_uses_latest_stock_and_daily_calendar():
     assert result.loc[0,"current_stock"]==5
     assert result.loc[0,"stockout_risk"] is True or bool(result.loc[0,"stockout_risk"])
     assert result.loc[0,"suggested_order_qty"]>0
+
+
+def test_empty_inventory_returns_a_stable_schema():
+    import pandas as pd
+    from smartstock.inventory import build_replenishment, REPLENISHMENT_COLUMNS
+
+    result = build_replenishment(
+        pd.DataFrame(columns=["snapshot_date", "product_id", "warehouse_id", "stock_quantity", "unit_cost"]),
+        pd.DataFrame(),
+        pd.DataFrame(columns=["product_id", "product_name", "category", "lead_time_days"]),
+    )
+    assert result.empty
+    assert result.columns.tolist() == REPLENISHMENT_COLUMNS
