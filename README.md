@@ -106,7 +106,7 @@ Create a database, then set for example:
 DATABASE_URL=postgresql+psycopg://smartstock:change_me@localhost:5432/smartstock
 ```
 
-The pipeline creates its tables via SQLAlchemy. For a managed deployment, use migrations, a dedicated least-privilege database role, secrets management and backups. Never commit credentials.
+Run `python -m smartstock.cli migrate` to apply Alembic migrations. The current versioned migration manages the ETL audit table; analytical source and mart tables are still provisioned/loaded by the ETL layer and will be brought under migrations in a later schema-hardening pass. For a managed deployment, use a dedicated least-privilege database role, secrets management and backups. Never commit credentials.
 
 ## 1C integration boundary
 
@@ -122,7 +122,7 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 
 1. Replace example metadata references with the actual target 1C configuration and verify totals against standard reports.
 2. Add true incremental 1C extraction with watermark, overlap window, batch manifest and replay controls.
-3. Add Alembic-managed schema migrations and controlled deployment/rollback.
+3. Extend Alembic coverage from the ETL audit table to all source, snapshot and analytical mart tables, with controlled deployment/rollback.
 4. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
 5. Add contract tests and reconciliation against a real 1C configuration.
 6. Add a Power BI model and report once a compatible authoring environment is available.
