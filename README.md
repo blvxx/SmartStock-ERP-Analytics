@@ -23,7 +23,7 @@ python -m smartstock.cli generate
 python -m smartstock.cli run
 streamlit run app.py
 # Restore an archived source package by its batch ID:
-python -m smartstock.cli restore --batch-id <BATCH_UUID>
+python -m smartstock.cli restore --batch-id YOUR_BATCH_UUID
 ```
 
 By default, the project stores data in a local SQLite database at `data/smartstock.db`. To use PostgreSQL, set `DATABASE_URL` (see `.env.example`) and run the same pipeline. Both engines are accessed through SQLAlchemy.
