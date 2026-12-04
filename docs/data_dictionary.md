@@ -44,6 +44,14 @@ All identifiers and values are synthetic. CSV files are the portable integration
 
 Derived tables are rebuilt during each ETL load; they should not be treated as manually maintained source data.
 
+## Source validation and reject reporting
+
+All four source files are validated before analytical calculations. Duplicate product, warehouse and inventory business keys are rejected; inventory quantities and costs must be finite and non-negative. Sales and returns must follow the signed-operation convention above. Unknown product or warehouse references are rejected. The `quality_rejects` table includes `source_table` and `reject_reason` so issues can be traced to the original extract.
+
+## ETL audit table
+
+`etl_runs` stores a unique run ID, status, UTC start/end timestamps, source file manifest (name, byte size and SHA-256), accepted/rejected row counts, product count, replenishment/forecast row counts and a bounded error message. It records failed runs as well as successful runs; source file contents are not copied into the audit table.
+
 ## Privacy
 
 Never put real customer, supplier, employee, contract, document or tax identifiers into public demo data. Hashing alone is not anonymization if records can be re-identified.
