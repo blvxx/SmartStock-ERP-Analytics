@@ -35,12 +35,19 @@ period=st.date_input("Период",value=(min_date,max_date),min_value=min_date
 if not isinstance(period,tuple) or len(period)!=2:
     st.info("Выбери начало и конец периода."); st.stop()
 start,end=period
+warehouse_options=["Все склады"]+sorted(sales["warehouse_id"].dropna().astype(str).unique().tolist())
+selected_warehouse=st.selectbox("Склад",warehouse_options)
 filtered=sales[(sales["date"].dt.date>=start)&(sales["date"].dt.date<=end)]
+if selected_warehouse!="Все склады":
+    filtered=filtered[filtered["warehouse_id"].astype(str).eq(selected_warehouse)]
 if filtered.empty:
     st.warning("За выбранный период продаж нет."); st.stop()
 revenue=float(filtered["revenue"].sum()); profit=float(filtered["gross_profit"].sum())
 margin=profit/revenue*100 if revenue else 0
-risk_count=int(replenishment["stockout_risk"].astype(bool).sum()) if not replenishment.empty else 0
+replenishment_view=replenishment.copy()
+if selected_warehouse!="Все склады" and not replenishment_view.empty:
+    replenishment_view=replenishment_view[replenishment_view["warehouse_id"].astype(str).eq(selected_warehouse)]
+risk_count=int(replenishment_view["stockout_risk"].astype(bool).sum()) if not replenishment_view.empty else 0
 c1,c2,c3,c4=st.columns(4)
 c1.metric("Выручка, ₽",f"{revenue:,.0f}")
 c2.metric("Валовая прибыль, ₽",f"{profit:,.0f}")
@@ -58,8 +65,8 @@ with right:
 st.subheader("ABC/XYZ-сегментация")
 st.dataframe(abc.sort_values("revenue_net",ascending=False) if "revenue_net" in abc else abc,use_container_width=True,hide_index=True)
 st.subheader("Рекомендации по пополнению")
-if not replenishment.empty:
-    st.dataframe(replenishment[replenishment["stockout_risk"].astype(bool)],use_container_width=True,hide_index=True)
+if not replenishment_view.empty:
+    st.dataframe(replenishment_view[replenishment_view["stockout_risk"].astype(bool)],use_container_width=True,hide_index=True)
     st.caption("Точка заказа рассчитана по среднему дневному спросу, сроку поставки и страховому запасу.")
 else: st.info("Нет данных для расчета пополнения.")
 
