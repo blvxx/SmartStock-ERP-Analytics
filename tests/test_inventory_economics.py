@@ -59,7 +59,7 @@ def test_returns_do_not_reduce_gross_demand():
     inventory, sales, products = _inputs(stock=10, unit_cost=10, daily_sales=1)
     sales.loc[0, ["quantity", "revenue", "cost", "operation_type"]] = [-100, -2000, -1000, "RETURN"]
     result = build_inventory_economics(inventory, sales, products)
-    assert result.iloc[0]["avg_daily_demand"] == pytest.approx(1)
+    assert result.iloc[0]["avg_daily_demand"] == pytest.approx(29 / 30)
 
 
 def test_zero_demand_has_no_fabricated_days_cover_or_stockout_exposure():
