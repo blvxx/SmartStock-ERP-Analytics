@@ -57,7 +57,8 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - ETL with required-column checks, finite numeric validation, source-key validation, signed operation rules, reference integrity and reject reporting.
 - Idempotent source loads using database-enforced business keys and native SQLite/PostgreSQL upserts; repeat deliveries update existing rows.
 - Content-addressed source batch registry: canonical manifest SHA-256, stable batch ID, first/last-seen timestamps and delivery count.
-- Exact replay detection: repeated deliveries of an unchanged set of input files are flagged in ETL history without creating duplicate batch records.
+- Immutable raw source archive: exact CSV bytes are stored once per batch/file with SHA-256 and size metadata; ETL verifies the file has not changed between manifest calculation and archival. Archived payloads can be read back by batch ID for reproducible investigation.
+- Exact replay detection: repeated deliveries of an unchanged set of input files are flagged in ETL history without creating duplicate batch records. Replays do not duplicate archived payloads.
 - ETL run audit log with start/end status, row-count metrics, source file sizes and SHA-256 checksums, and captured failure messages.
 - Transactional load batches: source upserts and derived mart rebuilds commit or roll back together.
 - Explicit treatment of returns: negative sales rows are retained for financial analysis, but returns are excluded from gross demand forecasting, replenishment demand and XYZ demand-variability calculations.
@@ -123,7 +124,8 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 
 1. Replace example metadata references with the actual target 1C configuration and verify totals against standard reports.
 2. Add true incremental 1C extraction with watermark, overlap window, batch manifest and replay controls.
-3. Extend Alembic coverage from the audit and batch registry to all source, snapshot and analytical mart tables, with controlled deployment/rollback.
+3. Extend Alembic coverage from the audit, batch registry and raw archive to all source, snapshot and analytical mart tables, with controlled deployment/rollback.
+4. Add configurable archive retention, external object storage for large extracts, and access controls before production use.
 4. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
 5. Add contract tests and reconciliation against a real 1C configuration.
 6. Add a Power BI model and report once a compatible authoring environment is available.
