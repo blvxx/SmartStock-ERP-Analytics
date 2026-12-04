@@ -14,6 +14,7 @@ from .forecasting import run_forecasting
 from .inventory import build_replenishment
 from .inventory_economics import build_inventory_economics
 from .inventory_priority import build_inventory_priority
+from .procurement import build_procurement_plan, TERM_COLUMNS, OPEN_ORDER_COLUMNS
 from .metrics import add_sales_metrics
 from .segmentation import build_abc_xyz
 from .storage import (
@@ -60,9 +61,10 @@ def run_etl(
     watermark: str | None = None,
 ) -> dict:
     required = ["sales.csv", "products.csv", "warehouses.csv", "inventory.csv"]
+    optional = ["supplier_terms.csv", "open_purchase_orders.csv"]
     upgrade_schema(database_url)
     engine = get_engine(database_url)
-    source_manifest = _source_manifest(data_dir, required)
+    source_manifest = _source_manifest(data_dir, required + optional)
     normalized_watermark = normalize_watermark(watermark) if watermark is not None else None
     if normalized_watermark is not None and not source_name:
         source_name = "1c_export"
@@ -79,7 +81,7 @@ def run_etl(
         source_watermark=normalized_watermark,
     )
     try:
-        missing = [item["file"] for item in source_manifest if item.get("status") == "missing"]
+        missing = [item["file"] for item in source_manifest if item.get("status") == "missing" and item["file"] in required]
         if missing:
             raise FileNotFoundError(f"Missing input files in {data_dir}: {missing}")
         archived_files, archived_bytes = archive_source_files(
@@ -98,6 +100,15 @@ def run_etl(
         raw_products = pd.read_csv(io.BytesIO(read_source_file(engine, batch_id, "products.csv")))
         raw_warehouses = pd.read_csv(io.BytesIO(read_source_file(engine, batch_id, "warehouses.csv")))
         raw_inventory = pd.read_csv(io.BytesIO(read_source_file(engine, batch_id, "inventory.csv")))
+        present_files = {item["file"] for item in source_manifest if item.get("status") == "present"}
+        raw_supplier_terms = (
+            pd.read_csv(io.BytesIO(read_source_file(engine, batch_id, "supplier_terms.csv")))
+            if "supplier_terms.csv" in present_files else pd.DataFrame(columns=TERM_COLUMNS)
+        )
+        raw_open_orders = (
+            pd.read_csv(io.BytesIO(read_source_file(engine, batch_id, "open_purchase_orders.csv")))
+            if "open_purchase_orders.csv" in present_files else pd.DataFrame(columns=OPEN_ORDER_COLUMNS)
+        )
 
         sales, sales_rejects = validate_sales(raw_sales)
         products, product_rejects = validate_products(raw_products)
@@ -125,6 +136,13 @@ def run_etl(
         replenishment = build_replenishment(inventory, sales, products)
         inventory_economics = build_inventory_economics(inventory, sales, products)
         inventory_priority = build_inventory_priority(sales, inventory_economics)
+        if not raw_open_orders.empty:
+            raw_open_orders["expected_receipt_date"] = pd.to_datetime(raw_open_orders["expected_receipt_date"], errors="raise").dt.date
+        if not raw_supplier_terms.empty:
+            raw_supplier_terms["active"] = raw_supplier_terms["active"].astype(str).str.lower().isin({"true", "1", "yes", "y"})
+        procurement_plan = build_procurement_plan(
+            replenishment, raw_supplier_terms, raw_open_orders, inventory_priority
+        )
         forecasts, forecast_evaluation = run_forecasting(sales)
 
         load_frames(engine, {
@@ -136,6 +154,9 @@ def run_etl(
             "replenishment": replenishment,
             "inventory_economics": inventory_economics,
             "inventory_priority": inventory_priority,
+            "supplier_terms": raw_supplier_terms,
+            "open_purchase_orders": raw_open_orders,
+            "procurement_plan": procurement_plan,
             "demand_forecasts": forecasts,
             "forecast_evaluation": forecast_evaluation,
             "quality_rejects": rejects,
