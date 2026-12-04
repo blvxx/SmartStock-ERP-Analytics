@@ -40,6 +40,17 @@ ETL_RUNS = Table(
 )
 
 
+def upgrade_schema(database_url: str) -> None:
+    """Apply versioned operational-schema migrations before ETL starts."""
+    from alembic import command
+    from alembic.config import Config
+
+    project_root = Path(__file__).resolve().parents[2]
+    config = Config(str(project_root / "alembic.ini"))
+    config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
+    command.upgrade(config, "head")
+
+
 def get_engine(database_url: str) -> Engine:
     if database_url.startswith("sqlite:///"):
         db_path = database_url.replace("sqlite:///", "", 1)
