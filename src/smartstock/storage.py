@@ -285,6 +285,10 @@ def read_source_file(engine: Engine, batch_id: str, file_name: str) -> bytes:
 
 def restore_source_batch(engine: Engine, batch_id: str, target_dir: Path) -> list[dict[str, Any]]:
     """Restore a verified batch to disk without overwriting conflicting files."""
+    try:
+        uuid.UUID(batch_id)
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise ValueError("batch_id must be a UUID") from exc
     with engine.connect() as conn:
         rows = conn.execute(
             select(
