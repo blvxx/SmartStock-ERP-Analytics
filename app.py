@@ -24,6 +24,7 @@ try:
     sales=read_table(engine,"sales"); products=read_table(engine,"products")
     inv=read_table(engine,"inventory"); abc=read_table(engine,"abc_xyz")
     replenishment=read_table(engine,"replenishment")
+    economics=read_table(engine,"inventory_economics")
     forecasts=read_table(engine,"demand_forecasts")
     evaluation=read_table(engine,"forecast_evaluation")
 except Exception:
@@ -49,6 +50,9 @@ replenishment_view=replenishment.copy()
 if selected_warehouse!="Все склады" and not replenishment_view.empty:
     replenishment_view=replenishment_view[replenishment_view["warehouse_id"].astype(str).eq(selected_warehouse)]
 risk_count=int(replenishment_view["stockout_risk"].astype(bool).sum()) if not replenishment_view.empty else 0
+economics_view=economics.copy()
+if selected_warehouse!="Все склады" and not economics_view.empty:
+    economics_view=economics_view[economics_view["warehouse_id"].astype(str).eq(selected_warehouse)]
 c1,c2,c3,c4=st.columns(4)
 c1.metric("Выручка, ₽",f"{revenue:,.0f}")
 c2.metric("Валовая прибыль, ₽",f"{profit:,.0f}")
@@ -65,6 +69,23 @@ with right:
     st.plotly_chart(px.bar(category,x="category",y="revenue"),use_container_width=True)
 st.subheader("ABC/XYZ-сегментация")
 st.dataframe(abc.sort_values("revenue_net",ascending=False) if "revenue_net" in abc else abc,use_container_width=True,hide_index=True)
+st.divider()
+st.header("Экономика запасов")
+if not economics_view.empty:
+    e1,e2,e3,e4=st.columns(4)
+    e1.metric("Запасы по себестоимости, ₽",f'{economics_view["inventory_value"].sum():,.0f}')
+    e2.metric("Избыточные запасы, ₽",f'{economics_view["excess_stock_value"].sum():,.0f}')
+    e3.metric("Дефицит до целевого уровня, ₽",f'{economics_view["shortage_value"].sum():,.0f}')
+    e4.metric("Стоимость хранения в год, ₽",f'{economics_view["annual_holding_cost_estimate"].sum():,.0f}')
+    top_excess=economics_view[economics_view["excess_stock_value"].gt(0)].nlargest(10,"excess_stock_value")
+    if not top_excess.empty:
+        st.subheader("Товары с наибольшим излишком")
+        st.plotly_chart(px.bar(top_excess.sort_values("excess_stock_value"),x="excess_stock_value",y="product_name",color="warehouse_id",orientation="h",labels={"excess_stock_value":"Излишек, ₽","product_name":"Товар","warehouse_id":"Склад"}),use_container_width=True)
+    st.dataframe(economics_view.sort_values("stockout_exposure_value",ascending=False),use_container_width=True,hide_index=True)
+    st.caption("Целевой запас рассчитан на 30 дней спроса. Стоимость хранения — оценка по ставке 25% годовых. Экспозиция дефицита — прокси упущенной валовой маржи за 7 дней, а не фактический убыток.")
+else:
+    st.info("Нет данных для оценки экономики запасов.")
+
 st.subheader("Рекомендации по пополнению")
 if not replenishment_view.empty:
     st.dataframe(replenishment_view[replenishment_view["stockout_risk"].astype(bool)],use_container_width=True,hide_index=True)
