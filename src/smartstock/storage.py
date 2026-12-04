@@ -159,6 +159,39 @@ INVENTORY_PRIORITY = Table(
     Column("stockout_exposure_value", Float), Column("priority", String(2)),
     Column("priority_reason", Text),
 )
+SUPPLIER_TERMS = Table(
+    "supplier_terms", AUDIT_METADATA,
+    Column("supplier_id", String(128), primary_key=True),
+    Column("product_id", String(128), primary_key=True),
+    Column("min_order_qty", Float, nullable=False),
+    Column("pack_multiple", Integer, nullable=False),
+    Column("unit_cost", Float, nullable=False),
+    Column("lead_time_days", Float, nullable=False),
+    Column("active", Boolean, nullable=False),
+)
+OPEN_PURCHASE_ORDERS = Table(
+    "open_purchase_orders", AUDIT_METADATA,
+    Column("purchase_order_id", String(128), primary_key=True),
+    Column("line_number", Integer, primary_key=True),
+    Column("supplier_id", String(128)), Column("product_id", String(128), nullable=False),
+    Column("warehouse_id", String(128), nullable=False),
+    Column("ordered_qty", Float, nullable=False), Column("received_qty", Float, nullable=False),
+    Column("expected_receipt_date", Date, nullable=False), Column("status", String(16), nullable=False),
+)
+PROCUREMENT_PLAN = Table(
+    "procurement_plan", AUDIT_METADATA,
+    Column("product_id", String(128), primary_key=True),
+    Column("warehouse_id", String(128), primary_key=True),
+    Column("product_name", String(255)), Column("supplier_id", String(128)),
+    Column("priority", String(2)), Column("snapshot_date", Date),
+    Column("current_stock", Float), Column("suggested_order_qty", Integer),
+    Column("inbound_qty", Float), Column("net_requirement", Float),
+    Column("min_order_qty", Float), Column("pack_multiple", Integer),
+    Column("unit_cost", Float), Column("lead_time_days", Float),
+    Column("order_qty", Integer), Column("order_value", Float),
+    Column("budget_status", String(32)), Column("budget_remaining", Float),
+    Column("decision_reason", Text),
+)
 QUALITY_REJECTS = Table(
     "quality_rejects", AUDIT_METADATA,
     Column("reject_id", Integer, primary_key=True, autoincrement=True),
@@ -182,6 +215,9 @@ Index("ix_quality_rejects_source_table", QUALITY_REJECTS.c.source_table)
 Index("ix_inventory_economics_excess", INVENTORY_ECONOMICS.c.excess_stock_value)
 Index("ix_inventory_economics_exposure", INVENTORY_ECONOMICS.c.stockout_exposure_value)
 Index("ix_inventory_priority_level", INVENTORY_PRIORITY.c.priority)
+Index("ix_supplier_terms_product", SUPPLIER_TERMS.c.product_id, SUPPLIER_TERMS.c.active)
+Index("ix_open_po_product_warehouse_date", OPEN_PURCHASE_ORDERS.c.product_id, OPEN_PURCHASE_ORDERS.c.warehouse_id, OPEN_PURCHASE_ORDERS.c.expected_receipt_date)
+Index("ix_procurement_plan_priority", PROCUREMENT_PLAN.c.priority, PROCUREMENT_PLAN.c.budget_status)
 
 
 def upgrade_schema(database_url: str) -> None:
@@ -596,7 +632,7 @@ def read_table(engine: Engine, table: str) -> pd.DataFrame:
     allowed = {
         "sales", "inventory", "products", "warehouses", "abc_xyz",
         "replenishment", "demand_forecasts", "forecast_evaluation",
-        "quality_rejects", "inventory_economics", "inventory_priority", "etl_runs", "source_batches", "source_batch_files", "source_checkpoints",
+        "quality_rejects", "inventory_economics", "inventory_priority", "supplier_terms", "open_purchase_orders", "procurement_plan", "etl_runs", "source_batches", "source_batch_files", "source_checkpoints",
     }
     if table not in allowed:
         raise ValueError("Unknown table")
