@@ -283,6 +283,46 @@ def read_source_file(engine: Engine, batch_id: str, file_name: str) -> bytes:
     return bytes(row.content)
 
 
+def restore_source_batch(engine: Engine, batch_id: str, target_dir: Path) -> list[dict[str, Any]]:
+    """Restore a verified batch to disk without overwriting conflicting files."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(
+                SOURCE_BATCH_FILES.c.file_name,
+                SOURCE_BATCH_FILES.c.sha256,
+                SOURCE_BATCH_FILES.c.size_bytes,
+                SOURCE_BATCH_FILES.c.content,
+            ).where(SOURCE_BATCH_FILES.c.batch_id == batch_id)
+        ).all()
+    if not rows:
+        raise FileNotFoundError(f"No archived files found for source batch {batch_id}")
+
+    target_dir.mkdir(parents=True, exist_ok=True)
+    restored = []
+    for row in rows:
+        file_name = str(row.file_name)
+        if Path(file_name).name != file_name or file_name in {"", ".", ".."}:
+            raise ValueError(f"Unsafe archived filename: {file_name!r}")
+        content = bytes(row.content)
+        digest = hashlib.sha256(content).hexdigest()
+        if digest != row.sha256 or len(content) != row.size_bytes:
+            raise ValueError(f"Archived source payload failed integrity check: {file_name}")
+        destination = target_dir / file_name
+        if destination.exists():
+            existing = destination.read_bytes()
+            if existing != content:
+                raise FileExistsError(f"Refusing to overwrite different file: {destination}")
+        else:
+            destination.write_bytes(content)
+        restored.append({
+            "file": file_name,
+            "size_bytes": len(content),
+            "sha256": digest,
+            "path": str(destination),
+        })
+    return restored
+
+
 def read_source_archive_manifest(engine: Engine, batch_id: str | None = None) -> pd.DataFrame:
     """List archived file metadata without loading potentially large BLOB payloads."""
     statement = select(
