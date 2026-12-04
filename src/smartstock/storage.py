@@ -9,7 +9,7 @@ from typing import Any
 
 import pandas as pd
 from sqlalchemy import (
-    Column, DateTime, Index, Integer, JSON, MetaData, String, Table, Text,
+    Column, DateTime, Index, Integer, JSON, LargeBinary, MetaData, String, Table, Text,
     create_engine, insert, select, text, update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -33,6 +33,16 @@ SOURCE_BATCHES = Table(
     Column("first_seen_at", DateTime(timezone=True), nullable=False),
     Column("last_seen_at", DateTime(timezone=True), nullable=False),
     Column("delivery_count", Integer, nullable=False, default=1),
+)
+SOURCE_BATCH_FILES = Table(
+    "source_batch_files",
+    AUDIT_METADATA,
+    Column("batch_id", String(36), primary_key=True),
+    Column("file_name", String(255), primary_key=True),
+    Column("sha256", String(64), nullable=False),
+    Column("size_bytes", Integer, nullable=False),
+    Column("content", LargeBinary, nullable=False),
+    Column("archived_at", DateTime(timezone=True), nullable=False),
 )
 ETL_RUNS = Table(
     "etl_runs",
@@ -116,6 +126,78 @@ def register_source_batch(engine: Engine, source_manifest: list[dict[str, Any]])
         ).scalar_one()
     return str(batch_id), not inserted
 
+
+
+def archive_source_files(
+    engine: Engine,
+    batch_id: str,
+    data_dir: Path,
+    source_manifest: list[dict[str, Any]],
+) -> tuple[int, int]:
+    """Persist exact source bytes once; an existing batch/file is immutable."""
+    archived_files = 0
+    archived_bytes = 0
+    dialect = engine.dialect.name
+    insert_fn = sqlite_insert if dialect == "sqlite" else pg_insert if dialect == "postgresql" else None
+    if insert_fn is None:
+        raise ValueError(f"Source file archive is not configured for dialect: {dialect}")
+
+    with engine.begin() as conn:
+        SOURCE_BATCH_FILES.create(conn, checkfirst=True)
+        for item in source_manifest:
+            if item.get("status") != "present":
+                continue
+            file_name = str(item["file"])
+            path = (data_dir / file_name).resolve()
+            root = data_dir.resolve()
+            if path.parent != root:
+                raise ValueError(f"Source file must be directly inside data directory: {file_name}")
+            content = path.read_bytes()
+            digest = hashlib.sha256(content).hexdigest()
+            if digest != item.get("sha256") or len(content) != item.get("size_bytes"):
+                raise ValueError(f"Source file changed after manifest calculation: {file_name}")
+
+            statement = insert_fn(SOURCE_BATCH_FILES).values(
+                batch_id=batch_id,
+                file_name=file_name,
+                sha256=digest,
+                size_bytes=len(content),
+                content=content,
+                archived_at=datetime.now(timezone.utc),
+            ).on_conflict_do_nothing(
+                index_elements=[SOURCE_BATCH_FILES.c.batch_id, SOURCE_BATCH_FILES.c.file_name]
+            )
+            inserted_id = conn.execute(
+                statement.returning(SOURCE_BATCH_FILES.c.file_name)
+            ).scalar_one_or_none()
+            stored = conn.execute(
+                select(SOURCE_BATCH_FILES.c.sha256, SOURCE_BATCH_FILES.c.size_bytes)
+                .where(
+                    SOURCE_BATCH_FILES.c.batch_id == batch_id,
+                    SOURCE_BATCH_FILES.c.file_name == file_name,
+                )
+            ).one()
+            if stored.sha256 != digest or stored.size_bytes != len(content):
+                raise ValueError(f"Immutable source archive conflict for {file_name}")
+            if inserted_id is not None:
+                archived_files += 1
+                archived_bytes += len(content)
+    return archived_files, archived_bytes
+
+
+def read_source_file(engine: Engine, batch_id: str, file_name: str) -> bytes:
+    """Return archived source bytes for deterministic replay or investigation."""
+    with engine.connect() as conn:
+        row = conn.execute(
+            select(SOURCE_BATCH_FILES.c.content)
+            .where(
+                SOURCE_BATCH_FILES.c.batch_id == batch_id,
+                SOURCE_BATCH_FILES.c.file_name == file_name,
+            )
+        ).one_or_none()
+    if row is None:
+        raise FileNotFoundError(f"No archived source file {file_name!r} for batch {batch_id}")
+    return bytes(row.content)
 
 def start_etl_run(
     engine: Engine,
@@ -256,7 +338,7 @@ def read_table(engine: Engine, table: str) -> pd.DataFrame:
     allowed = {
         "sales", "inventory", "products", "warehouses", "abc_xyz",
         "replenishment", "demand_forecasts", "forecast_evaluation",
-        "quality_rejects", "etl_runs", "source_batches",
+        "quality_rejects", "etl_runs", "source_batches", "source_batch_files",
     }
     if table not in allowed:
         raise ValueError("Unknown table")
