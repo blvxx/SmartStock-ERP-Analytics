@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from smartstock.data_quality import validate_sales
+from smartstock.data_quality import validate_inventory, validate_products, validate_sales, validate_warehouses
 from smartstock.demo_data import generate_demo_data
 from smartstock.etl import run_etl
 from smartstock.storage import get_engine, read_table
@@ -100,3 +100,32 @@ def test_failed_etl_run_is_audited(tmp_path: Path):
         assert runs.iloc[0]["finished_at"] is not None
     finally:
         engine.dispose()
+
+
+
+def test_dimension_and_inventory_validators_reject_bad_source_rows():
+    products = pd.DataFrame([
+        {"product_id": "P1", "product_name": "Товар", "category": "Категория", "unit": "шт", "unit_cost": 10, "lead_time_days": 5},
+        {"product_id": "P1", "product_name": "Дубликат", "category": "Категория", "unit": "шт", "unit_cost": 10, "lead_time_days": 5},
+        {"product_id": "P2", "product_name": "Ошибка", "category": "Категория", "unit": "шт", "unit_cost": -1, "lead_time_days": 5},
+    ])
+    accepted_products, rejected_products = validate_products(products)
+    assert accepted_products["product_id"].tolist() == ["P1"]
+    assert set(rejected_products["reject_reason"]) == {"duplicate_product_id", "negative_unit_cost"}
+
+    warehouses = pd.DataFrame([
+        {"warehouse_id": "W1", "warehouse_name": "Склад"},
+        {"warehouse_id": "W1", "warehouse_name": "Дубликат"},
+    ])
+    accepted_warehouses, rejected_warehouses = validate_warehouses(warehouses)
+    assert len(accepted_warehouses) == 1
+    assert rejected_warehouses.iloc[0]["reject_reason"] == "duplicate_warehouse_id"
+
+    inventory = pd.DataFrame([
+        {"snapshot_date": "2026-01-01", "product_id": "P1", "warehouse_id": "W1", "stock_quantity": 5, "unit_cost": 10},
+        {"snapshot_date": "2026-01-01", "product_id": "P1", "warehouse_id": "W1", "stock_quantity": 7, "unit_cost": 10},
+        {"snapshot_date": "2026-01-01", "product_id": "P2", "warehouse_id": "W1", "stock_quantity": -2, "unit_cost": 10},
+    ])
+    accepted_inventory, rejected_inventory = validate_inventory(inventory)
+    assert len(accepted_inventory) == 1
+    assert set(rejected_inventory["reject_reason"]) == {"duplicate_inventory_key", "negative_stock"}
