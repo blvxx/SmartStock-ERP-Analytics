@@ -18,6 +18,7 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e .
+python -m smartstock.cli migrate
 python -m smartstock.cli generate
 python -m smartstock.cli run
 streamlit run app.py
@@ -67,7 +68,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - Demand forecasting baselines: last observation, 7-day moving average and 7-day seasonal naive.
 - Expanding-window time-series backtesting with MAE, RMSE and WAPE; forecasts are selected per product by lowest validation WAPE.
 - 14-day daily forecast and model comparison in Streamlit.
-- SQLite by default; PostgreSQL via `DATABASE_URL`, with both dialects covered by GitHub Actions integration tests.
+- SQLite by default; PostgreSQL via `DATABASE_URL`, with SQLite/PostgreSQL upsert, audit, migration and full ETL smoke tests in GitHub Actions.
 - 1C query templates for sales, returns, products and warehouses, plus a detailed exchange contract and SKD guide.
 - ETL run history with SHA-256 source manifests and captured failures.
 - Pytest tests, SQLite/PostgreSQL integration coverage and GitHub Actions CI.
