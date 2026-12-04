@@ -30,6 +30,8 @@ def _create_preserving_legacy(name: str, *columns) -> None:
     # Index names are schema-global on PostgreSQL; drop legacy indexes/PK after
     # rename so the new versioned table can own its primary and unique indexes.
     for index in old_indexes:
+        if index["name"] == old_primary_key.get("name") or index.get("duplicates_constraint"):
+            continue
         op.drop_index(index["name"], table_name=legacy_name)
     if bind.dialect.name == "postgresql" and old_primary_key.get("name"):
         op.drop_constraint(old_primary_key["name"], legacy_name, type_="primary")
