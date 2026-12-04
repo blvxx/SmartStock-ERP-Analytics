@@ -5,7 +5,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from .data_quality import validate_sales, validate_references
+from .data_quality import (
+    validate_inventory, validate_inventory_references, validate_products,
+    validate_references, validate_sales, validate_warehouses,
+)
 from .forecasting import run_forecasting
 from .inventory import build_replenishment
 from .metrics import add_sales_metrics
@@ -29,6 +32,16 @@ def _source_manifest(data_dir: Path, filenames: list[str]) -> list[dict]:
     return manifest
 
 
+def _tag_rejects(frame: pd.DataFrame, source_table: str) -> pd.DataFrame:
+    if frame.empty:
+        result = frame.copy()
+        result["source_table"] = pd.Series(dtype="string")
+        return result
+    result = frame.copy()
+    result["source_table"] = source_table
+    return result
+
+
 def run_etl(data_dir: Path, database_url: str) -> dict:
     required = ["sales.csv", "products.csv", "warehouses.csv", "inventory.csv"]
     engine = get_engine(database_url)
@@ -39,15 +52,30 @@ def run_etl(data_dir: Path, database_url: str) -> dict:
             raise FileNotFoundError(f"Missing input files in {data_dir}: {missing}")
 
         raw_sales = pd.read_csv(data_dir / "sales.csv")
-        products = pd.read_csv(data_dir / "products.csv")
-        warehouses = pd.read_csv(data_dir / "warehouses.csv")
-        inventory = pd.read_csv(data_dir / "inventory.csv")
+        raw_products = pd.read_csv(data_dir / "products.csv")
+        raw_warehouses = pd.read_csv(data_dir / "warehouses.csv")
+        raw_inventory = pd.read_csv(data_dir / "inventory.csv")
 
-        sales, rejects = validate_sales(raw_sales)
-        ref_rejects = validate_references(sales, products, warehouses)
-        if not ref_rejects.empty:
-            rejects = pd.concat([rejects, ref_rejects], ignore_index=True)
-            sales = sales.drop(index=ref_rejects.index)
+        sales, sales_rejects = validate_sales(raw_sales)
+        products, product_rejects = validate_products(raw_products)
+        warehouses, warehouse_rejects = validate_warehouses(raw_warehouses)
+        inventory, inventory_rejects = validate_inventory(raw_inventory)
+
+        sales_ref_rejects = validate_references(sales, products, warehouses)
+        if not sales_ref_rejects.empty:
+            sales = sales.drop(index=sales_ref_rejects.index)
+        inventory_ref_rejects = validate_inventory_references(inventory, products, warehouses)
+        if not inventory_ref_rejects.empty:
+            inventory = inventory.drop(index=inventory_ref_rejects.index)
+
+        rejects = pd.concat([
+            _tag_rejects(sales_rejects, "sales"),
+            _tag_rejects(sales_ref_rejects, "sales"),
+            _tag_rejects(product_rejects, "products"),
+            _tag_rejects(warehouse_rejects, "warehouses"),
+            _tag_rejects(inventory_rejects, "inventory"),
+            _tag_rejects(inventory_ref_rejects, "inventory"),
+        ], ignore_index=True, sort=False)
 
         sales = add_sales_metrics(sales)
         abc_xyz = build_abc_xyz(sales) if not sales.empty else pd.DataFrame(columns=["product_id", "abc_xyz"])
