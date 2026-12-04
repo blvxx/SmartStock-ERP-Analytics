@@ -81,7 +81,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - 14-day daily forecast and model comparison in Streamlit.
 - SQLite by default; PostgreSQL via `DATABASE_URL`, with SQLite/PostgreSQL upsert, audit, migration and full ETL smoke tests in GitHub Actions.
 - Alembic-managed source and analytical schemas with workload-oriented indexes; derived refreshes preserve table DDL and replace rows transactionally.
-- Power BI-ready semantic views: `vw_fact_sales`, `vw_fact_inventory`, `vw_inventory_economics`, `vw_dim_product` and `vw_dim_warehouse` expose joined, business-friendly fields without duplicating source facts.
+- Power BI semantic views plus a conformed star-schema layer: `vw_dim_product`, `vw_dim_warehouse`, `vw_dim_date` and `vw_star_fact_*` views expose stable dimension keys and explicit fact grains. See [Power BI star schema](docs/power_bi_star_schema.md) for relationships, measures and refresh guidance.
 - CLI recovery: restore an archived batch with `python -m smartstock.cli restore --batch-id <BATCH_UUID>`; restored files are SHA-256 verified and conflicting existing files are never overwritten.
 - 1C query templates for sales, returns, products and warehouses, plus a detailed exchange contract and SKD guide.
 - Pytest tests, SQLite/PostgreSQL integration coverage and GitHub Actions CI.
@@ -148,7 +148,7 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 4. Add configurable archive retention, external object storage for large extracts, and access controls before production use.
 5. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
 5. Add contract tests and reconciliation against a real 1C configuration.
-6. Build a Power BI star-schema model and report on top of the semantic views; the database-side view contract is now available.
+6. Build and validate a PBIX report on the conformed SQL star-schema views; the database-side model contract is now available.
 7. Extend procurement with freight, tax, supplier capacity, credit limits, shelf life and multi-supplier split sourcing; reconcile the model with actual purchasing documents.
 
 ## Disclaimer
