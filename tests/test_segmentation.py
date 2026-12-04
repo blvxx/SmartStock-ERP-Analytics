@@ -16,3 +16,14 @@ def test_xyz_includes_zero_months():
     result=calculate_xyz(df).set_index("product_id")
     assert result.loc["P1","xyz_class"]=="Z"
     assert result.loc["P2","xyz_class"]=="X"
+
+
+def test_returns_do_not_reduce_xyz_gross_demand():
+    sales = pd.DataFrame([
+        {"date": "2026-01-01", "product_id": "P1", "quantity": 10, "operation_type": "SALE"},
+        {"date": "2026-01-01", "product_id": "P1", "quantity": -9, "operation_type": "RETURN"},
+        {"date": "2026-02-01", "product_id": "P1", "quantity": 10, "operation_type": "SALE"},
+    ])
+    result = calculate_xyz(sales)
+    assert result.iloc[0]["monthly_mean_demand"] == 10
+    assert result.iloc[0]["demand_cv"] == 0
