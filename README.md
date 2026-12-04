@@ -55,6 +55,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - Deterministic synthetic ERP extracts (fixed random seed).
 - ETL with required-column checks, finite numeric validation, source-key validation, signed operation rules, reference integrity and reject reporting.
 - Idempotent source loads using database-enforced business keys and native SQLite/PostgreSQL upserts; repeat deliveries update existing rows.
+- ETL run audit log with start/end status, row-count metrics, source file sizes and SHA-256 checksums, and captured failure messages.
 - Transactional load batches: source upserts and derived mart rebuilds commit or roll back together.
 - Explicit treatment of returns: negative sales rows are retained for financial analysis, but returns are excluded from gross demand forecasting.
 - Data-quality checks for missing keys, invalid quantities/amounts, unknown product/warehouse references and duplicate source keys.
@@ -116,7 +117,7 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 
 1. Replace example metadata references with the actual target 1C configuration and verify totals against standard reports.
 2. Add true incremental 1C extraction with watermark, overlap window, batch manifest and replay controls.
-3. Add Alembic migrations and persisted ETL run metadata.
+3. Add Alembic-managed schema migrations and controlled deployment/rollback.
 4. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
 5. Add contract tests and reconciliation against a real 1C configuration.
 6. Add a Power BI model and report once a compatible authoring environment is available.
