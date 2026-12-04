@@ -421,7 +421,9 @@ def _records(frame: pd.DataFrame) -> list[dict[str, Any]]:
 
 def _ensure_table(conn, table_name: str, frame: pd.DataFrame) -> Table:
     if not conn.dialect.has_table(conn, table_name):
-        frame.head(0).to_sql(table_name, conn, index=False, if_exists="fail")
+        raise RuntimeError(
+            f"Table {table_name!r} is not migrated. Run 'python -m smartstock.cli migrate' first."
+        )
     return Table(table_name, MetaData(), autoload_with=conn)
 
 
