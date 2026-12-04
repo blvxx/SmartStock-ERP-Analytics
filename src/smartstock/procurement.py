@@ -7,7 +7,7 @@ from .inventory import replenishment_recommendation
 
 PROCUREMENT_COLUMNS = [
     'product_id', 'warehouse_id', 'product_name', 'supplier_id', 'priority',
-    'snapshot_date', 'current_stock', 'suggested_order_qty', 'inbound_qty',
+    'snapshot_date', 'current_stock', 'suggested_order_qty', 'inbound_qty', 'overdue_inbound_qty',
     'net_requirement', 'min_order_qty', 'pack_multiple', 'unit_cost',
     'lead_time_days', 'order_qty', 'order_value', 'budget_status',
     'budget_remaining', 'decision_reason',
@@ -99,12 +99,18 @@ def build_procurement_plan(
         if not math.isfinite(supplier_lead) or supplier_lead < 0:
             raise ValueError('Lead time must be finite and non-negative')
         inbound = 0.0
+        overdue_inbound = 0.0
         if not orders.empty:
             due_by = pd.Timestamp(row.snapshot_date).normalize() + pd.Timedelta(days=supplier_lead)
-            matching = orders[
+            matching_product = orders[
                 orders['product_id'].astype(str).eq(str(row.product_id))
                 & orders['warehouse_id'].astype(str).eq(str(row.warehouse_id))
-                & orders['expected_receipt_date'].le(due_by)
+            ]
+            snapshot = pd.Timestamp(row.snapshot_date).normalize()
+            overdue_inbound = float(matching_product.loc[matching_product['expected_receipt_date'].lt(snapshot), 'outstanding_qty'].sum())
+            matching = matching_product[
+                matching_product['expected_receipt_date'].ge(snapshot)
+                & matching_product['expected_receipt_date'].le(due_by)
             ]
             inbound = float(matching['outstanding_qty'].sum())
         supplier_recommendation = replenishment_recommendation(
@@ -128,14 +134,16 @@ def build_procurement_plan(
             else:
                 rounded = math.ceil(max(gross_need, minimum) / pack) * int(pack)
                 quantity, value, status = int(rounded), float(rounded * cost), 'PROPOSED'
-                reason = 'Потребность округлена по MOQ и кратности упаковки'
+                reason = 'Потребность рассчитана по сроку поставки и округлена по MOQ/кратности упаковки'
+        if overdue_inbound > 0:
+            reason += '; есть просроченные открытые поставки — требуется подтверждение поставщика'
         rows.append({
             'product_id': row.product_id, 'warehouse_id': row.warehouse_id,
             'product_name': getattr(row, 'product_name', None), 'supplier_id': supplier_id,
             'priority': row.priority, 'snapshot_date': row.snapshot_date,
             'current_stock': float(row.current_stock),
             'suggested_order_qty': supplier_suggested_qty,
-            'inbound_qty': inbound, 'net_requirement': gross_need,
+            'inbound_qty': inbound, 'overdue_inbound_qty': overdue_inbound, 'net_requirement': gross_need,
             'min_order_qty': minimum, 'pack_multiple': int(pack), 'unit_cost': cost,
             'lead_time_days': supplier_lead, 'order_qty': quantity, 'order_value': value,
             'budget_status': status, 'budget_remaining': None, 'decision_reason': reason,
