@@ -8,6 +8,7 @@
 - **Transform:** signed returns are retained for financial reporting; demand forecasts use SALE rows only.
 - **Storage:** SQLAlchemy URL selects SQLite (local default) or PostgreSQL. Unique indexes enforce source business keys at the database layer.
 - **Serving:** Streamlit reads persisted tables; SQL examples document a star-schema target.
+- **Auditability:** every ETL execution records status, timestamps, row counts, input file sizes and SHA-256 hashes; failures are persisted with a bounded error message.
 - **Reliability:** deterministic synthetic data, unit tests, SQLite round-trip tests, PostgreSQL service integration tests and GitHub Actions.
 
 ## Transaction boundary
@@ -16,7 +17,7 @@ Each call to `load_frames` runs in one database transaction. A failure during an
 
 ## Production gaps
 
-- Persisted ETL run history, batch/file checksums and structured failure diagnostics.
+- Versioned schema migrations and controlled deployment/rollback.
 - Alembic-managed versioned schema and controlled deployment/rollback.
 - Staging tables and explicit source delivery manifests with replay controls.
 - True incremental 1C extraction using a stable watermark and overlap window.
