@@ -9,7 +9,7 @@ from typing import Any
 
 import pandas as pd
 from sqlalchemy import (
-    Column, DateTime, ForeignKey, Index, Integer, JSON, LargeBinary, MetaData, String, Table, Text,
+    Column, Date, DateTime, Float, ForeignKey, Index, Integer, JSON, LargeBinary, MetaData, String, Table, Text, Boolean,
     create_engine, insert, select, text, update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -61,6 +61,80 @@ ETL_RUNS = Table(
     Column("error_message", Text),
     Column("source_batch_id", String(36)),
     Column("duplicate_delivery", Integer, nullable=False, default=0),
+)
+
+
+# Versioned analytical schema. Pandas may append rows, but must not own table DDL.
+SALES = Table(
+    "sales", AUDIT_METADATA,
+    Column("source_document_id", String(255), primary_key=True),
+    Column("source_line_number", Integer, primary_key=True),
+    Column("date", Date), Column("product_id", String(128)),
+    Column("warehouse_id", String(128)), Column("quantity", Float),
+    Column("revenue", Float), Column("cost", Float), Column("operation_type", String(16)),
+    Column("gross_profit", Float), Column("gross_margin", Float), Column("month", String(7)),
+)
+PRODUCTS = Table(
+    "products", AUDIT_METADATA,
+    Column("product_id", String(128), primary_key=True),
+    Column("product_name", String(255)), Column("category", String(255)),
+    Column("unit", String(32)), Column("unit_cost", Float), Column("lead_time_days", Integer),
+)
+WAREHOUSES = Table(
+    "warehouses", AUDIT_METADATA,
+    Column("warehouse_id", String(128), primary_key=True),
+    Column("warehouse_name", String(255)),
+)
+INVENTORY = Table(
+    "inventory", AUDIT_METADATA,
+    Column("snapshot_date", Date, primary_key=True),
+    Column("product_id", String(128), primary_key=True),
+    Column("warehouse_id", String(128), primary_key=True),
+    Column("stock_quantity", Float), Column("unit_cost", Float),
+)
+ABC_XYZ = Table(
+    "abc_xyz", AUDIT_METADATA,
+    Column("product_id", String(128), primary_key=True),
+    Column("revenue_net", Float), Column("revenue_share", Float),
+    Column("cumulative_share", Float), Column("abc_class", String(1)),
+    Column("monthly_mean_demand", Float), Column("demand_cv", Float),
+    Column("xyz_class", String(1)), Column("abc_xyz", String(3)),
+)
+REPLENISHMENT = Table(
+    "replenishment", AUDIT_METADATA,
+    Column("product_id", String(128), primary_key=True),
+    Column("warehouse_id", String(128), primary_key=True),
+    Column("current_stock", Float), Column("snapshot_date", Date),
+    Column("avg_daily_demand", Float), Column("daily_demand_std", Float),
+    Column("product_name", String(255)), Column("category", String(255)),
+    Column("lead_time_days", Float), Column("safety_stock", Float),
+    Column("reorder_point", Float), Column("stockout_risk", Boolean),
+    Column("suggested_order_qty", Integer), Column("stock_status", String(32)),
+)
+DEMAND_FORECASTS = Table(
+    "demand_forecasts", AUDIT_METADATA,
+    Column("product_id", String(128), primary_key=True),
+    Column("date", Date, primary_key=True),
+    Column("forecast_quantity", Float), Column("model", String(64)),
+    Column("validation_wape", Float),
+)
+FORECAST_EVALUATION = Table(
+    "forecast_evaluation", AUDIT_METADATA,
+    Column("product_id", String(128), primary_key=True),
+    Column("model", String(64), primary_key=True),
+    Column("folds", Integer), Column("mae", Float), Column("rmse", Float), Column("wape", Float),
+)
+QUALITY_REJECTS = Table(
+    "quality_rejects", AUDIT_METADATA,
+    Column("reject_id", Integer, primary_key=True, autoincrement=True),
+    Column("source_table", String(32)), Column("reject_reason", Text),
+    Column("source_document_id", String(255)), Column("source_line_number", Float),
+    Column("date", Date), Column("product_id", String(128)), Column("warehouse_id", String(128)),
+    Column("quantity", Float), Column("revenue", Float), Column("cost", Float),
+    Column("operation_type", String(16)), Column("product_name", String(255)),
+    Column("category", String(255)), Column("unit", String(32)), Column("unit_cost", Float),
+    Column("lead_time_days", Float), Column("warehouse_name", String(255)),
+    Column("snapshot_date", Date), Column("stock_quantity", Float),
 )
 
 
@@ -325,14 +399,15 @@ def load_frames(engine: Engine, frames: dict[str, pd.DataFrame]) -> None:
             if keys:
                 _upsert_frame(conn, table_name, frame, keys)
             else:
-                frame.to_sql(
-                    table_name,
-                    conn,
-                    if_exists="replace",
-                    index=False,
-                    method="multi",
-                    chunksize=1000,
-                )
+                table = _ensure_table(conn, table_name, frame)
+                unknown = sorted(set(frame.columns) - set(table.columns.keys()))
+                if unknown:
+                    raise ValueError(f"{table_name} contains columns outside the versioned schema: {unknown}")
+                conn.execute(table.delete())
+                records = _records(frame)
+                if records:
+                    for offset in range(0, len(records), UPSERT_CHUNK_SIZE):
+                        conn.execute(insert(table), records[offset : offset + UPSERT_CHUNK_SIZE])
 
 
 def read_table(engine: Engine, table: str) -> pd.DataFrame:
