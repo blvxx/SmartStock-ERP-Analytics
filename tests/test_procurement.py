@@ -4,8 +4,8 @@ from smartstock.procurement import build_procurement_plan
 
 def _inputs():
     replenishment = pd.DataFrame([
-        {'product_id':'A','warehouse_id':'W1','product_name':'A','current_stock':2,'snapshot_date':'2026-01-01','suggested_order_qty':7,'lead_time_days':4,'stockout_risk':True},
-        {'product_id':'B','warehouse_id':'W1','product_name':'B','current_stock':20,'snapshot_date':'2026-01-01','suggested_order_qty':8,'lead_time_days':3,'stockout_risk':True},
+        {'product_id':'A','warehouse_id':'W1','product_name':'A','current_stock':2,'snapshot_date':'2026-01-01','suggested_order_qty':7,'lead_time_days':4,'avg_daily_demand':1,'daily_demand_std':0,'stockout_risk':True},
+        {'product_id':'B','warehouse_id':'W1','product_name':'B','current_stock':20,'snapshot_date':'2026-01-01','suggested_order_qty':8,'lead_time_days':3,'avg_daily_demand':2,'daily_demand_std':0,'stockout_risk':True},
     ])
     terms = pd.DataFrame([
         {'supplier_id':'S1','product_id':'A','min_order_qty':5,'pack_multiple':4,'unit_cost':10,'lead_time_days':4,'active':True},
@@ -22,8 +22,8 @@ def test_open_inbound_is_deducted_and_order_obeys_pack_multiple():
     r,t,o,p = _inputs()
     result = build_procurement_plan(r,t,o,p).set_index('product_id')
     assert result.loc['A','inbound_qty'] == 3
-    assert result.loc['A','net_requirement'] == 4
-    assert result.loc['A','order_qty'] == 8
+    assert result.loc['A','net_requirement'] == 15
+    assert result.loc['A','order_qty'] == 16
     assert result.loc['A','order_qty'] % 4 == 0
 
 def test_late_inbound_does_not_cover_planned_receipt_horizon():
@@ -33,7 +33,7 @@ def test_late_inbound_does_not_cover_planned_receipt_horizon():
 
 def test_budget_blocks_whole_moq_order_without_partial_violation():
     r,t,o,p = _inputs()
-    result = build_procurement_plan(r,t,o,p,budget=50).set_index('product_id')
+    result = build_procurement_plan(r,t,o,p,budget=100).set_index('product_id')
     assert result.loc['A','budget_status'] == 'BUDGET_BLOCKED'
     assert result.loc['A','order_qty'] == 0
     assert result.loc['B','budget_status'] == 'PROPOSED'
