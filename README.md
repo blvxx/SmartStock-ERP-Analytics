@@ -1,8 +1,8 @@
 # SmartStock ERP Analytics
 
-**Advanced portfolio project: 1C ERP → Python ETL → SQL → inventory analytics → Streamlit**
+**Advanced portfolio project: 1C ERP → Python ETL → SQL → demand & inventory analytics → Streamlit**
 
-SmartStock is a reproducible, end-to-end demonstration of an ERP analytics workflow for the fictional company **ООО «Ромашка»**. It includes synthetic source data, data-quality controls, sales and inventory metrics, ABC/XYZ segmentation, replenishment recommendations, SQLite/PostgreSQL persistence, a Streamlit dashboard, example 1C (BSL) extracts, and automated tests.
+SmartStock is a reproducible, end-to-end demonstration of an ERP analytics workflow for the fictional company **ООО «Ромашка»**. It includes synthetic source data, data-quality controls, sales and inventory metrics, ABC/XYZ segmentation, replenishment recommendations, demand forecasting with rolling backtesting, SQLite/PostgreSQL persistence, a Streamlit dashboard, example 1C (BSL) extracts, and automated tests.
 
 > All company, product, warehouse, document and financial data in this repository are synthetic. No real taxpayer IDs or production ERP exports are used. The 1C snippets are adaptation templates: metadata names vary by configuration and must be checked in the target infobase.
 
@@ -14,7 +14,7 @@ Python 3.10+ is recommended.
 git clone https://github.com/blvxx/SmartStock-ERP-Analytics.git
 cd SmartStock-ERP-Analytics
 python -m venv .venv
-# Windows: .venv\Scripts\activate
+# Windows: .venv\\Scripts\\activate
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e .
@@ -23,7 +23,7 @@ python -m smartstock.cli run
 streamlit run app.py
 ```
 
-By default, the project stores data in a local SQLite database at `data/smartstock.db`. To use PostgreSQL, set `DATABASE_URL` (see `.env.example`) and run the same pipeline. SQLite and PostgreSQL are both supported through SQLAlchemy.
+By default, the project stores data in a local SQLite database at `data/smartstock.db`. To use PostgreSQL, set `DATABASE_URL` (see `.env.example`) and run the same pipeline. Both engines are accessed through SQLAlchemy.
 
 ## Architecture
 
@@ -38,88 +38,57 @@ By default, the project stores data in a local SQLite database at `data/smartsto
              │
              ├── sales / inventory / product dimensions
              ├── gross profit, margin, turnover, DIO
-             ├── ABC revenue segmentation
-             ├── XYZ demand variability
-             └── reorder point / suggested order
+             ├── ABC / XYZ segmentation
+             ├── reorder point / suggested order
+             └── daily demand → rolling backtest → 14-day forecast
              │
              ▼
    SQLAlchemy storage (SQLite / PostgreSQL)
              │
        ┌─────┴─────────┐
        ▼               ▼
- Streamlit UI      SQL marts / Excel / BI
-       │
-       ▼
- KPIs, stock risks, ABC-XYZ, purchase actions
+ Streamlit UI      SQL marts / BI
 ```
 
 ## Features
 
-- Deterministic synthetic data generation (fixed random seed).
+- Deterministic synthetic ERP extracts (fixed random seed).
 - ETL with required-column checks, type conversion, duplicate handling and reject reporting.
-- Explicit treatment of returns: negative sales rows are retained and classified, not silently discarded.
+- Explicit treatment of returns: negative sales rows are retained for financial analysis, but returns are excluded from gross demand forecasting.
 - Data-quality checks for missing keys, invalid quantities/amounts, unknown product/warehouse references and duplicate source keys.
 - Revenue, COGS, gross profit and gross margin.
 - ABC classification by cumulative revenue share and XYZ classification by monthly demand coefficient of variation.
 - Inventory snapshots, average inventory, turnover and days inventory outstanding (DIO).
 - Reorder point and suggested replenishment quantity using configurable lead time and service-level z-score.
+- Demand forecasting baselines: last observation, 7-day moving average and 7-day seasonal naive.
+- Expanding-window time-series backtesting with MAE, RMSE and WAPE; forecasts are selected per product by lowest validation WAPE.
+- 14-day daily forecast and model comparison in Streamlit.
 - SQLite by default; PostgreSQL via `DATABASE_URL`.
-- Streamlit dashboard with period and warehouse filters.
-- BSL query templates and SKD implementation guide.
-- Pytest unit/integration tests and GitHub Actions CI.
+- BSL query templates, SKD guide, pytest tests and GitHub Actions CI.
 
-## Repository layout
+## Forecasting methodology
 
-```text
-.
-├── app.py
-├── src/smartstock/
-│   ├── config.py
-│   ├── demo_data.py
-│   ├── data_quality.py
-│   ├── metrics.py
-│   ├── segmentation.py
-│   ├── inventory.py
-│   ├── storage.py
-│   ├── etl.py
-│   └── cli.py
-├── data/raw/                 # generated CSV files; not committed
-├── sql/schema.sql
-├── sql/marts.sql
-├── 1c/queries/               # BSL query templates
-├── docs/                     # architecture, dictionary, SKD guide
-├── tests/
-└── .github/workflows/tests.yml
-```
+Demand is aggregated to a dense daily product series. Calendar gaps are filled with zero demand; customer returns are excluded. Each validation fold trains only on observations strictly earlier than its holdout window (expanding-window backtest). The default evaluation uses 7-day holdouts, 7-day steps and up to six recent folds after a 28-day minimum training period.
+
+- **Naive**: repeat the last observed daily demand.
+- **Moving average**: repeat the mean of the last seven days.
+- **Seasonal naive**: repeat the previous seven-day pattern.
+- **MAE**: mean absolute error in units.
+- **RMSE**: root mean squared error in units; penalizes larger misses.
+- **WAPE**: total absolute error divided by total actual demand. It is undefined when the holdout contains no demand.
+
+The lowest-WAPE baseline is selected independently per product. This is a transparent baseline, not a sophisticated seasonal or causal forecasting model. Forecast quality depends on history length and demand pattern; no future data is used during validation.
 
 ## Main calculations
 
 - **Gross profit** = revenue − cost of goods sold.
-- **Gross margin** = gross profit / revenue (undefined when revenue is zero; stored as 0 for display).
-- **ABC**: products are ranked by positive net revenue; configurable cumulative thresholds default to 80% / 95%.
-- **XYZ**: population coefficient of variation of monthly demand; defaults X ≤ 0.10, Y ≤ 0.25, otherwise Z. Zero-sales months are included.
-- **Average inventory**: average of available daily/month-end snapshots in the selected period; the dashboard labels the snapshot basis.
-- **DIO** = average inventory value / COGS × days in period. Not calculated when COGS is zero.
+- **Gross margin** = gross profit / revenue.
+- **XYZ**: population coefficient of variation of monthly demand; zero-sales months are included.
+- **DIO** = average inventory value / COGS × days in period.
 - **Reorder point** = average daily demand × lead time + safety stock.
-- **Safety stock** = z × daily demand standard deviation × √lead time. This is a simplified independent-demand model; real lead-time variability and seasonality require a richer model.
+- **Safety stock** = z × daily demand standard deviation × √lead time.
 
 All monetary values are in fictional RUB. Thresholds and service levels are demo assumptions, not procurement advice.
-
-## Run commands
-
-```bash
-# Generate reproducible synthetic CSV files
-python -m smartstock.cli generate
-
-# Run ETL and load the configured database
-python -m smartstock.cli run
-
-# Run tests
-pytest -q
-
-# Start dashboard
-streamlit run app.py
-```
 
 ## PostgreSQL
 
@@ -129,27 +98,26 @@ Create a database, then set for example:
 DATABASE_URL=postgresql+psycopg://smartstock:change_me@localhost:5432/smartstock
 ```
 
-The pipeline creates its tables via SQLAlchemy. For a managed deployment, use migrations (e.g. Alembic), a dedicated least-privilege database role, secrets management and backups. Never commit credentials.
+The pipeline creates its tables via SQLAlchemy. For a managed deployment, use migrations, a dedicated least-privilege database role, secrets management and backups. Never commit credentials.
 
 ## 1C integration boundary
 
-The `1c/queries` folder contains BSL query examples for sales and stock balances. The exact document/register names and fields depend on the 1C configuration (УТ, УНФ, ERP, custom configuration). Validate metadata in the Configurator/Query Console. The demo can run without an installed 1C instance by using the synthetic CSV contract documented in `docs/data_dictionary.md`.
+The `1c/queries` folder contains BSL query examples for sales and stock balances. The exact document/register names and fields depend on the 1C configuration (УТ, УНФ, ERP, custom configuration). Validate metadata in the Configurator/Query Console. The demo runs without an installed 1C instance by using the synthetic CSV contract documented in `docs/data_dictionary.md`.
 
 ## Data privacy
 
 - Fictional organization: ООО «Ромашка».
 - No real company names, personal data, real INNs, addresses, phone numbers or production identifiers.
 - Do not upload real ERP exports to a public repository.
-- The example INN is intentionally omitted: do not use a plausible-looking identifier as a real tax number.
 
 ## Known limitations / next steps
 
 1. Replace example metadata references with the actual target 1C configuration and verify totals against standard reports.
 2. Add incremental extraction with a watermark and idempotent upsert keyed by source document + line.
 3. Add Alembic migrations and structured ETL run metadata.
-4. Add backtesting for reorder policies and forecast evaluation (MAE, RMSE, WAPE).
-5. Add Power BI model and report file once a compatible authoring environment is available.
-6. Add integration tests against a disposable PostgreSQL service in CI.
+4. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
+5. Add integration tests against a disposable PostgreSQL service in CI.
+6. Add a Power BI model and report once a compatible authoring environment is available.
 
 ## Disclaimer
 
