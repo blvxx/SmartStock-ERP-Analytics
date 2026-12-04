@@ -71,6 +71,30 @@ def test_inventory_upsert_uses_snapshot_business_key():
         engine.dispose()
 
 
+def test_source_upsert_is_idempotent_in_postgresql_too():
+    database_url = os.getenv("SMARTSTOCK_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("PostgreSQL integration URL is not configured")
+    engine = get_engine(database_url)
+    try:
+        first = pd.DataFrame([
+            {"source_document_id": "PG-DOC-1", "source_line_number": 1, "product_id": "P1", "quantity": 2},
+            {"source_document_id": "PG-DOC-1", "source_line_number": 2, "product_id": "P2", "quantity": 1},
+        ])
+        changed = pd.DataFrame([
+            {"source_document_id": "PG-DOC-1", "source_line_number": 1, "product_id": "P1", "quantity": 5},
+        ])
+        load_frames(engine, {"sales": first})
+        load_frames(engine, {"sales": first})
+        load_frames(engine, {"sales": changed})
+        result = read_table(engine, "sales")
+        selected = result[result["source_document_id"].eq("PG-DOC-1")]
+        assert len(selected) == 2
+        assert selected.loc[selected["source_line_number"].eq(1), "quantity"].iloc[0] == 5
+    finally:
+        engine.dispose()
+
+
 def test_upsert_rejects_missing_business_key():
     engine = get_engine("sqlite:///:memory:")
     try:
