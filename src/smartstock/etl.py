@@ -12,6 +12,7 @@ from .data_quality import (
 )
 from .forecasting import run_forecasting
 from .inventory import build_replenishment
+from .inventory_economics import build_inventory_economics
 from .metrics import add_sales_metrics
 from .segmentation import build_abc_xyz
 from .storage import (
@@ -121,6 +122,7 @@ def run_etl(
         sales = add_sales_metrics(sales)
         abc_xyz = build_abc_xyz(sales) if not sales.empty else pd.DataFrame(columns=["product_id", "abc_xyz"])
         replenishment = build_replenishment(inventory, sales, products)
+        inventory_economics = build_inventory_economics(inventory, sales, products)
         forecasts, forecast_evaluation = run_forecasting(sales)
 
         load_frames(engine, {
@@ -130,6 +132,7 @@ def run_etl(
             "inventory": inventory,
             "abc_xyz": abc_xyz,
             "replenishment": replenishment,
+            "inventory_economics": inventory_economics,
             "demand_forecasts": forecasts,
             "forecast_evaluation": forecast_evaluation,
             "quality_rejects": rejects,
@@ -145,6 +148,9 @@ def run_etl(
             "rejected_rows": len(rejects),
             "products": len(products),
             "replenishment_rows": len(replenishment),
+            "inventory_value": float(inventory_economics["inventory_value"].sum()) if not inventory_economics.empty else 0.0,
+            "excess_stock_value": float(inventory_economics["excess_stock_value"].sum()) if not inventory_economics.empty else 0.0,
+            "stockout_exposure_value": float(inventory_economics["stockout_exposure_value"].sum()) if not inventory_economics.empty else 0.0,
             "forecast_rows": len(forecasts),
             "forecasted_products": int(forecasts["product_id"].nunique()) if not forecasts.empty else 0,
             "database_dialect": engine.dialect.name,
