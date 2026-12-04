@@ -13,7 +13,10 @@ from .forecasting import run_forecasting
 from .inventory import build_replenishment
 from .metrics import add_sales_metrics
 from .segmentation import build_abc_xyz
-from .storage import finish_etl_run, get_engine, load_frames, start_etl_run, upgrade_schema, upgrade_schema
+from .storage import (
+    finish_etl_run, get_engine, load_frames, register_source_batch,
+    start_etl_run, upgrade_schema,
+)
 
 
 def _source_manifest(data_dir: Path, filenames: list[str]) -> list[dict]:
@@ -23,11 +26,15 @@ def _source_manifest(data_dir: Path, filenames: list[str]) -> list[dict]:
         if not path.exists():
             manifest.append({"file": filename, "status": "missing"})
             continue
+        digest = hashlib.sha256()
+        with path.open("rb") as source_file:
+            for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+                digest.update(chunk)
         manifest.append({
             "file": filename,
             "status": "present",
             "size_bytes": path.stat().st_size,
-            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "sha256": digest.hexdigest(),
         })
     return manifest
 
@@ -45,9 +52,15 @@ def _tag_rejects(frame: pd.DataFrame, source_table: str) -> pd.DataFrame:
 def run_etl(data_dir: Path, database_url: str) -> dict:
     required = ["sales.csv", "products.csv", "warehouses.csv", "inventory.csv"]
     upgrade_schema(database_url)
-    upgrade_schema(database_url)
     engine = get_engine(database_url)
-    run_id = start_etl_run(engine, _source_manifest(data_dir, required))
+    source_manifest = _source_manifest(data_dir, required)
+    batch_id, duplicate_delivery = register_source_batch(engine, source_manifest)
+    run_id = start_etl_run(
+        engine,
+        source_manifest,
+        source_batch_id=batch_id,
+        duplicate_delivery=duplicate_delivery,
+    )
     try:
         missing = [name for name in required if not (data_dir / name).exists()]
         if missing:
@@ -105,6 +118,8 @@ def run_etl(data_dir: Path, database_url: str) -> dict:
             "forecasted_products": int(forecasts["product_id"].nunique()) if not forecasts.empty else 0,
             "database_dialect": engine.dialect.name,
             "run_id": run_id,
+            "source_batch_id": batch_id,
+            "duplicate_delivery": duplicate_delivery,
         }
         finish_etl_run(engine, run_id, "success", metrics=metrics)
         return metrics
