@@ -53,6 +53,7 @@ def upgrade() -> None:
         sa.Column("current_stock", sa.Float()),
         sa.Column("suggested_order_qty", sa.Integer()),
         sa.Column("inbound_qty", sa.Float()),
+        sa.Column("overdue_inbound_qty", sa.Float()),
         sa.Column("net_requirement", sa.Float()),
         sa.Column("min_order_qty", sa.Float()),
         sa.Column("pack_multiple", sa.Integer()),
