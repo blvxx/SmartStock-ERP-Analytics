@@ -8,7 +8,11 @@ def test_abc_assigns_classes():
     assert result["abc_class"].notna().all()
 
 def test_xyz_includes_zero_months():
-    df=pd.DataFrame({"date":pd.to_datetime(["2026-01-01","2026-03-01","2026-01-02","2026-02-02"]),"product_id":["P1","P1","P2","P2"],"quantity":[10,10,5,5]})
+    df=pd.DataFrame({
+      "date":pd.to_datetime(["2026-01-01","2026-03-01","2026-01-02","2026-02-02","2026-03-02"]),
+      "product_id":["P1","P1","P2","P2","P2"],
+      "quantity":[10,10,5,5,5]
+    })
     result=calculate_xyz(df).set_index("product_id")
     assert result.loc["P1","xyz_class"]=="Z"
     assert result.loc["P2","xyz_class"]=="X"
