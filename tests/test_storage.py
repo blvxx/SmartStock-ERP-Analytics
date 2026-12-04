@@ -238,8 +238,8 @@ def test_migration_preserves_previously_etl_managed_tables(tmp_path):
             "products", engine, index=False
         )
         pd.DataFrame([{
-            "source_document_id": "LEGACY-D1", "source_line_number": 1,
-            "product_id": "LEGACY-P1", "quantity": 3.0, "revenue": 150.0,
+            "source_document_id": "LEGACY-D1", "source_line_number": 1.0,
+            "date": pd.Timestamp("2026-01-02"), "product_id": "LEGACY-P1", "quantity": 3.0, "revenue": 150.0,
         }]).to_sql("sales", engine, index=False)
         with engine.begin() as conn:
             conn.execute(text(
@@ -253,7 +253,10 @@ def test_migration_preserves_previously_etl_managed_tables(tmp_path):
     engine = get_engine(database_url)
     try:
         assert read_table(engine, "products").iloc[0]["product_id"] == "LEGACY-P1"
-        assert read_table(engine, "sales").iloc[0]["source_document_id"] == "LEGACY-D1"
+        migrated_sale = read_table(engine, "sales").iloc[0]
+        assert migrated_sale["source_document_id"] == "LEGACY-D1"
+        assert migrated_sale["source_line_number"] == 1
+        assert str(migrated_sale["date"])[:10] == "2026-01-02"
         with engine.connect() as conn:
             legacy_products = pd.read_sql('SELECT * FROM "_legacy_0004_products"', conn)
             legacy_sales = pd.read_sql('SELECT * FROM "_legacy_0004_sales"', conn)
