@@ -188,7 +188,7 @@ PROCUREMENT_PLAN = Table(
     Column("product_name", String(255)), Column("supplier_id", String(128)),
     Column("priority", String(2)), Column("snapshot_date", Date),
     Column("current_stock", Float), Column("suggested_order_qty", Integer),
-    Column("inbound_qty", Float), Column("net_requirement", Float),
+    Column("inbound_qty", Float), Column("overdue_inbound_qty", Float), Column("net_requirement", Float),
     Column("min_order_qty", Float), Column("pack_multiple", Integer),
     Column("unit_cost", Float), Column("lead_time_days", Float),
     Column("order_qty", Integer), Column("order_value", Float),
