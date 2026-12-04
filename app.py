@@ -151,15 +151,19 @@ st.divider()
 st.header("История ETL-запусков")
 runs=read_table(engine,"etl_runs")
 batches=read_table(engine,"source_batches")
+checkpoints=read_table(engine,"source_checkpoints")
 if runs.empty:
     st.info("История запусков пока пуста.")
 else:
     runs["started_at"]=pd.to_datetime(runs["started_at"],errors="coerce")
     runs=runs.sort_values("started_at",ascending=False).head(10)
     st.dataframe(
-        runs[["run_id","status","started_at","finished_at","source_batch_id","duplicate_delivery","source_rows","accepted_rows","rejected_rows","forecast_rows","error_message"]],
+        runs[["run_id","status","started_at","finished_at","source_name","source_watermark","source_batch_id","duplicate_delivery","source_rows","accepted_rows","rejected_rows","forecast_rows","error_message"]],
         use_container_width=True,
         hide_index=True,
     )
     duplicate_count=int(runs["duplicate_delivery"].fillna(0).astype(bool).sum())
     st.caption(f"Хеши SHA-256 исходных CSV сохраняются в реестре поставок. Точных повторных доставок среди последних 10 запусков: {duplicate_count}. Всего уникальных пакетов: {len(batches)}.")
+if not checkpoints.empty:
+    st.subheader("Контрольные точки источников")
+    st.dataframe(checkpoints[["source_name","watermark_value","batch_id","etl_run_id","updated_at"]],use_container_width=True,hide_index=True)
