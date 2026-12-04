@@ -22,6 +22,8 @@ python -m smartstock.cli migrate
 python -m smartstock.cli generate
 python -m smartstock.cli run
 streamlit run app.py
+# Restore an archived source package by its batch ID:
+python -m smartstock.cli restore --batch-id <BATCH_UUID>
 ```
 
 By default, the project stores data in a local SQLite database at `data/smartstock.db`. To use PostgreSQL, set `DATABASE_URL` (see `.env.example`) and run the same pipeline. Both engines are accessed through SQLAlchemy.
@@ -57,7 +59,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - ETL with required-column checks, finite numeric validation, source-key validation, signed operation rules, reference integrity and reject reporting.
 - Idempotent source loads using database-enforced business keys and native SQLite/PostgreSQL upserts; repeat deliveries update existing rows.
 - Content-addressed source batch registry: canonical manifest SHA-256, stable batch ID, first/last-seen timestamps and delivery count.
-- Immutable raw source archive: exact CSV bytes are stored once per batch/file with SHA-256 and size metadata; ETL verifies the file has not changed between manifest calculation and archival. Archived payloads can be read back by batch ID for reproducible investigation.
+- Immutable raw source archive: exact CSV bytes are stored once per batch/file with SHA-256 and size metadata; ETL verifies the file has not changed between manifest calculation and archival. Archived payloads can be read back or restored by batch ID for reproducible investigation and reprocessing.
 - Exact replay detection: repeated deliveries of an unchanged set of input files are flagged in ETL history without creating duplicate batch records. Replays do not duplicate archived payloads.
 - ETL run audit log with start/end status, row-count metrics, source file sizes and SHA-256 checksums, and captured failure messages.
 - Transactional load batches: source upserts and derived mart rebuilds commit or roll back together.
@@ -71,6 +73,8 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - Expanding-window time-series backtesting with MAE, RMSE and WAPE; forecasts are selected per product by lowest validation WAPE.
 - 14-day daily forecast and model comparison in Streamlit.
 - SQLite by default; PostgreSQL via `DATABASE_URL`, with SQLite/PostgreSQL upsert, audit, migration and full ETL smoke tests in GitHub Actions.
+- Alembic-managed source and analytical schemas with workload-oriented indexes; derived refreshes preserve table DDL and replace rows transactionally.
+- CLI recovery: restore an archived batch with `python -m smartstock.cli restore --batch-id <BATCH_UUID>`; restored files are SHA-256 verified and conflicting existing files are never overwritten.
 - 1C query templates for sales, returns, products and warehouses, plus a detailed exchange contract and SKD guide.
 - Pytest tests, SQLite/PostgreSQL integration coverage and GitHub Actions CI.
 
