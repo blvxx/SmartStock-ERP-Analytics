@@ -24,6 +24,8 @@ python -m smartstock.cli run
 streamlit run app.py
 # Restore an archived source package by its batch ID:
 python -m smartstock.cli restore --batch-id YOUR_BATCH_UUID
+# Record the source cursor covered by this completed export:
+python -m smartstock.cli run --source-name 1c_ut --watermark 2026-12-04T20:00:00Z
 ```
 
 By default, the project stores data in a local SQLite database at `data/smartstock.db`. To use PostgreSQL, set `DATABASE_URL` (see `.env.example`) and run the same pipeline. Both engines are accessed through SQLAlchemy.
@@ -61,6 +63,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - Content-addressed source batch registry: canonical manifest SHA-256, stable batch ID, first/last-seen timestamps and delivery count.
 - Immutable raw source archive: exact CSV bytes are stored once per batch/file with SHA-256 and size metadata; ETL verifies the file has not changed between manifest calculation and archival. Archived payloads can be read back or restored by batch ID for reproducible investigation and reprocessing.
 - Exact replay detection: repeated deliveries of an unchanged set of input files are flagged in ETL history without creating duplicate batch records. Replays do not duplicate archived payloads.
+- Monotonic source checkpoints: an optional timezone-aware ISO-8601 watermark is recorded only after the data load succeeds; the checkpoint cannot move backwards, and failed loads do not advance it. Each source (for example, a named 1C export) has an independent cursor.
 - ETL run audit log with start/end status, row-count metrics, source file sizes and SHA-256 checksums, and captured failure messages.
 - Transactional load batches: source upserts and derived mart rebuilds commit or roll back together.
 - Explicit treatment of returns: negative sales rows are retained for financial analysis, but returns are excluded from gross demand forecasting, replenishment demand and XYZ demand-variability calculations.
@@ -78,7 +81,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - 1C query templates for sales, returns, products and warehouses, plus a detailed exchange contract and SKD guide.
 - Pytest tests, SQLite/PostgreSQL integration coverage and GitHub Actions CI.
 
-The dashboard supports date and warehouse filters for sales KPIs and replenishment risk. Forecasts are currently product-level across all warehouses. The ETL history shows batch IDs and whether an exact source replay was detected.
+The dashboard supports date and warehouse filters for sales KPIs and replenishment risk. Forecasts are currently product-level across all warehouses. The ETL history shows batch IDs and whether an exact source replay was detected. When supplied, the source name and normalized watermark are recorded in ETL history; the source_checkpoints table exposes the latest successful cursor per source.
 
 ## Forecasting methodology
 
@@ -127,7 +130,7 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 ## Known limitations / next steps
 
 1. Replace example metadata references with the actual target 1C configuration and verify totals against standard reports.
-2. Add true incremental 1C extraction with watermark, overlap window, batch manifest and replay controls.
+2. Connect a configuration-specific 1C extractor that reads from the previous checkpoint minus an overlap window through a captured upper bound, emits a complete manifest, and advances the cursor only after successful load. The current CLI records a cursor for a delivered extract; it does not itself query 1C or filter source rows incrementally.
 3. Add deployment-grade retention, backup/restore and schema drift checks for the now-versioned source and analytical tables.
 4. Add configurable archive retention, external object storage for large extracts, and access controls before production use.
 4. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
