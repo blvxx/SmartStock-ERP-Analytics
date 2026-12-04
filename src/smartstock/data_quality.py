@@ -75,6 +75,9 @@ def validate_sales(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
         extra["reject_reason"] = "operation_sign_mismatch"
         rejected = pd.concat([rejected, extra], ignore_index=True)
         accepted = accepted.loc[~sign_mismatch].copy()
+    # The source contract defines a positive integer line number; normalize its
+    # dtype before binding it to the database's integer primary-key column.
+    accepted["source_line_number"] = accepted["source_line_number"].astype("int64")
     return accepted, rejected
 
 
