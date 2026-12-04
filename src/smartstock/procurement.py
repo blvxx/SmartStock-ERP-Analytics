@@ -51,8 +51,10 @@ def build_procurement_plan(
             raise ValueError('Supplier terms contain non-numeric or missing quantities/costs')
         if (terms[['min_order_qty', 'pack_multiple', 'unit_cost', 'lead_time_days']] < 0).any().any():
             raise ValueError('Supplier terms cannot contain negative values')
-        if (terms['pack_multiple'] < 1).any() or (terms['min_order_qty'] < 0).any():
-            raise ValueError('pack_multiple must be at least 1')
+        if (terms['pack_multiple'] < 1).any() or terms['pack_multiple'].mod(1).ne(0).any() or (terms['min_order_qty'] < 0).any():
+            raise ValueError('pack_multiple must be a positive integer and MOQ non-negative')
+        if terms.duplicated(['supplier_id', 'product_id']).any():
+            raise ValueError('Supplier terms contain duplicate supplier/product keys')
         terms['active'] = terms['active'].astype(str).str.lower().isin({'true', '1', 'yes', 'y'})
         terms = terms[terms['active']].sort_values(['product_id', 'unit_cost', 'lead_time_days', 'supplier_id'])
         terms = terms.drop_duplicates('product_id', keep='first')
@@ -63,6 +65,10 @@ def build_procurement_plan(
             raise ValueError('Open purchase orders contain invalid quantities')
         if (orders[['ordered_qty', 'received_qty']] < 0).any().any():
             raise ValueError('Open purchase order quantities cannot be negative')
+        if orders.duplicated(['purchase_order_id', 'line_number']).any():
+            raise ValueError('Open purchase orders contain duplicate order-line keys')
+        if (orders['received_qty'] > orders['ordered_qty']).any():
+            raise ValueError('Received quantity cannot exceed ordered quantity')
         orders['expected_receipt_date'] = pd.to_datetime(orders['expected_receipt_date'], errors='coerce')
         if orders['expected_receipt_date'].isna().any():
             raise ValueError('Open purchase orders contain invalid expected receipt dates')
