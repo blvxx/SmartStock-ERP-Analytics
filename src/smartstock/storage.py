@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from sqlalchemy import Index, MetaData, Table, create_engine, text
+from sqlalchemy import (
+    Column, DateTime, Index, Integer, JSON, MetaData, String, Table, Text,
+    create_engine, insert, text, update,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
-# Mutable source entities use stable business keys. Derived marts are rebuilt
-# atomically because they are deterministic projections of the accepted source.
 UPSERT_KEYS: dict[str, tuple[str, ...]] = {
     "sales": ("source_document_id", "source_line_number"),
     "inventory": ("snapshot_date", "product_id", "warehouse_id"),
@@ -18,6 +21,23 @@ UPSERT_KEYS: dict[str, tuple[str, ...]] = {
     "warehouses": ("warehouse_id",),
 }
 UPSERT_CHUNK_SIZE = 100
+AUDIT_METADATA = MetaData()
+ETL_RUNS = Table(
+    "etl_runs",
+    AUDIT_METADATA,
+    Column("run_id", String(36), primary_key=True),
+    Column("status", String(16), nullable=False),
+    Column("started_at", DateTime(timezone=True), nullable=False),
+    Column("finished_at", DateTime(timezone=True)),
+    Column("source_manifest", JSON, nullable=False),
+    Column("source_rows", Integer),
+    Column("accepted_rows", Integer),
+    Column("rejected_rows", Integer),
+    Column("products", Integer),
+    Column("replenishment_rows", Integer),
+    Column("forecast_rows", Integer),
+    Column("error_message", Text),
+)
 
 
 def get_engine(database_url: str) -> Engine:
@@ -26,6 +46,49 @@ def get_engine(database_url: str) -> Engine:
         if db_path != ":memory:":
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     return create_engine(database_url, future=True, pool_pre_ping=True)
+
+
+def start_etl_run(engine: Engine, source_manifest: list[dict[str, Any]]) -> str:
+    run_id = str(uuid.uuid4())
+    with engine.begin() as conn:
+        ETL_RUNS.create(conn, checkfirst=True)
+        conn.execute(insert(ETL_RUNS).values(
+            run_id=run_id,
+            status="running",
+            started_at=datetime.now(timezone.utc),
+            source_manifest=source_manifest,
+        ))
+    return run_id
+
+
+def finish_etl_run(
+    engine: Engine,
+    run_id: str,
+    status: str,
+    metrics: dict[str, Any] | None = None,
+    error_message: str | None = None,
+) -> None:
+    if status not in {"success", "failed"}:
+        raise ValueError("ETL run status must be success or failed")
+    metrics = metrics or {}
+    values = {
+        "status": status,
+        "finished_at": datetime.now(timezone.utc),
+        "source_rows": metrics.get("source_rows"),
+        "accepted_rows": metrics.get("accepted_rows"),
+        "rejected_rows": metrics.get("rejected_rows"),
+        "products": metrics.get("products"),
+        "replenishment_rows": metrics.get("replenishment_rows"),
+        "forecast_rows": metrics.get("forecast_rows"),
+        "error_message": error_message[:2000] if error_message else None,
+    }
+    with engine.begin() as conn:
+        ETL_RUNS.create(conn, checkfirst=True)
+        result = conn.execute(
+            update(ETL_RUNS).where(ETL_RUNS.c.run_id == run_id).values(**values)
+        )
+        if result.rowcount != 1:
+            raise ValueError(f"Unknown ETL run_id: {run_id}")
 
 
 def _python_value(value: Any) -> Any:
@@ -57,8 +120,6 @@ def _records(frame: pd.DataFrame) -> list[dict[str, Any]]:
 
 def _ensure_table(conn, table_name: str, frame: pd.DataFrame) -> Table:
     if not conn.dialect.has_table(conn, table_name):
-        # Create an empty table with pandas' inferred column types. Indexes are
-        # applied immediately after reflection, inside the caller's transaction.
         frame.head(0).to_sql(table_name, conn, index=False, if_exists="fail")
     return Table(table_name, MetaData(), autoload_with=conn)
 
@@ -119,7 +180,7 @@ def read_table(engine: Engine, table: str) -> pd.DataFrame:
     allowed = {
         "sales", "inventory", "products", "warehouses", "abc_xyz",
         "replenishment", "demand_forecasts", "forecast_evaluation",
-        "quality_rejects",
+        "quality_rejects", "etl_runs",
     }
     if table not in allowed:
         raise ValueError("Unknown table")
