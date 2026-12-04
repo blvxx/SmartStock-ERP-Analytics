@@ -1,0 +1,14 @@
+import pandas as pd
+from smartstock.segmentation import calculate_abc, calculate_xyz
+
+def test_abc_assigns_classes():
+    df=pd.DataFrame({"product_id":["P1","P2","P3"],"revenue_net":[80,15,5]})
+    result=calculate_abc(df)
+    assert result.iloc[0]["abc_class"]=="A"
+    assert result["abc_class"].notna().all()
+
+def test_xyz_includes_zero_months():
+    df=pd.DataFrame({"date":pd.to_datetime(["2026-01-01","2026-03-01","2026-01-02","2026-02-02"]),"product_id":["P1","P1","P2","P2"],"quantity":[10,10,5,5]})
+    result=calculate_xyz(df).set_index("product_id")
+    assert result.loc["P1","xyz_class"]=="Z"
+    assert result.loc["P2","xyz_class"]=="X"
