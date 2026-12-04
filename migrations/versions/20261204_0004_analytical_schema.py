@@ -43,6 +43,8 @@ def _create_preserving_legacy(name: str, *columns) -> None:
             quoted_column = f'"{column}"'
             if column == "source_line_number":
                 expressions.append(f'CAST({quoted_column} AS INTEGER)')
+            elif column in {"date", "snapshot_date"} and bind.dialect.name == "sqlite":
+                expressions.append(f'SUBSTR({quoted_column}, 1, 10)')
             elif column in {"date", "snapshot_date"}:
                 expressions.append(f'CAST({quoted_column} AS DATE)')
             else:
