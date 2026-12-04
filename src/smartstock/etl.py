@@ -145,6 +145,25 @@ def run_etl(
         )
         forecasts, forecast_evaluation = run_forecasting(sales)
 
+        # Persist dated snapshots before current-state marts are replaced. Replaying
+        # the same snapshot date updates its row rather than creating duplicates.
+        snapshot_dates = replenishment["snapshot_date"].dropna().unique() if not replenishment.empty else []
+        if len(snapshot_dates) > 1:
+            raise ValueError("A single ETL run must contain exactly one replenishment snapshot date")
+        snapshot_date = snapshot_dates[0] if len(snapshot_dates) else None
+        replenishment_history = replenishment.copy()
+        if not replenishment_history.empty:
+            replenishment_history["snapshot_date"] = pd.to_datetime(replenishment_history["snapshot_date"]).dt.date
+        procurement_history = procurement_plan.copy()
+        if not procurement_history.empty:
+            procurement_history["snapshot_date"] = pd.to_datetime(procurement_history["snapshot_date"]).dt.date
+        priority_history = inventory_priority.copy()
+        if not priority_history.empty and snapshot_date is not None:
+            priority_history.insert(0, "snapshot_date", pd.to_datetime(snapshot_date).date() if not hasattr(snapshot_date, "year") else snapshot_date)
+        abc_history = abc_xyz.copy()
+        if not abc_history.empty and snapshot_date is not None:
+            abc_history.insert(0, "snapshot_date", pd.to_datetime(snapshot_date).date() if not hasattr(snapshot_date, "year") else snapshot_date)
+
         load_frames(engine, {
             "sales": sales,
             "products": products,
@@ -160,6 +179,10 @@ def run_etl(
             "demand_forecasts": forecasts,
             "forecast_evaluation": forecast_evaluation,
             "quality_rejects": rejects,
+            "replenishment_history": replenishment_history,
+            "procurement_plan_history": procurement_history,
+            "inventory_priority_history": priority_history,
+            "abc_xyz_history": abc_history,
         })
         checkpoint = None
         if normalized_watermark is not None:
