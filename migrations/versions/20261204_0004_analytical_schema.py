@@ -37,9 +37,19 @@ def _create_preserving_legacy(name: str, *columns) -> None:
     new_columns = {column.name for column in columns if isinstance(column, sa.Column)}
     shared = sorted(old_columns & new_columns)
     if shared:
-        quoted = ", ".join(f'"{column}"' for column in shared)
+        targets = ", ".join(f'"{column}"' for column in shared)
+        expressions = []
+        for column in shared:
+            quoted_column = f'"{column}"'
+            if column == "source_line_number":
+                expressions.append(f'CAST({quoted_column} AS INTEGER)')
+            elif column in {"date", "snapshot_date"}:
+                expressions.append(f'CAST({quoted_column} AS DATE)')
+            else:
+                expressions.append(quoted_column)
+        selected = ", ".join(expressions)
         op.execute(sa.text(
-            f'INSERT INTO "{name}" ({quoted}) SELECT {quoted} FROM "{legacy_name}"'
+            f'INSERT INTO "{name}" ({targets}) SELECT {selected} FROM "{legacy_name}"'
         ))
 
 
