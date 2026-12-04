@@ -53,7 +53,9 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 ## Features
 
 - Deterministic synthetic ERP extracts (fixed random seed).
-- ETL with required-column checks, type conversion, duplicate handling and reject reporting.
+- ETL with required-column checks, finite numeric validation, source-key validation, signed operation rules, reference integrity and reject reporting.
+- Idempotent source loads using database-enforced business keys and native SQLite/PostgreSQL upserts; repeat deliveries update existing rows.
+- Transactional load batches: source upserts and derived mart rebuilds commit or roll back together.
 - Explicit treatment of returns: negative sales rows are retained for financial analysis, but returns are excluded from gross demand forecasting.
 - Data-quality checks for missing keys, invalid quantities/amounts, unknown product/warehouse references and duplicate source keys.
 - Revenue, COGS, gross profit and gross margin.
@@ -63,7 +65,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - Demand forecasting baselines: last observation, 7-day moving average and 7-day seasonal naive.
 - Expanding-window time-series backtesting with MAE, RMSE and WAPE; forecasts are selected per product by lowest validation WAPE.
 - 14-day daily forecast and model comparison in Streamlit.
-- SQLite by default; PostgreSQL via `DATABASE_URL`.
+- SQLite by default; PostgreSQL via `DATABASE_URL`, with both dialects covered by GitHub Actions integration tests.
 - BSL query templates, SKD guide, pytest tests and GitHub Actions CI.
 
 ## Forecasting methodology
@@ -113,10 +115,10 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 ## Known limitations / next steps
 
 1. Replace example metadata references with the actual target 1C configuration and verify totals against standard reports.
-2. Add incremental extraction with a watermark and idempotent upsert keyed by source document + line.
-3. Add Alembic migrations and structured ETL run metadata.
+2. Add true incremental 1C extraction with watermark, overlap window, batch manifest and replay controls.
+3. Add Alembic migrations and persisted ETL run metadata.
 4. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
-5. Add integration tests against a disposable PostgreSQL service in CI.
+5. Add contract tests and reconciliation against a real 1C configuration.
 6. Add a Power BI model and report once a compatible authoring environment is available.
 
 ## Disclaimer
