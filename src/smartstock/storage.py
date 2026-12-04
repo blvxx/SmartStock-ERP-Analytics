@@ -15,6 +15,9 @@ def load_frames(engine: Engine, frames: dict[str,pd.DataFrame]) -> None:
             frame.to_sql(table,conn,if_exists="replace",index=False,method="multi",chunksize=1000)
 
 def read_table(engine: Engine, table: str) -> pd.DataFrame:
-    allowed={"sales","inventory","products","warehouses","abc_xyz","replenishment","quality_rejects"}
+    allowed={
+        "sales","inventory","products","warehouses","abc_xyz","replenishment",
+        "demand_forecasts","forecast_evaluation","quality_rejects",
+    }
     if table not in allowed: raise ValueError("Unknown table")
     with engine.connect() as conn: return pd.read_sql(text(f'SELECT * FROM "{table}"'),conn)
