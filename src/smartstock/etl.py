@@ -63,12 +63,12 @@ def run_etl(data_dir: Path, database_url: str) -> dict:
         duplicate_delivery=duplicate_delivery,
     )
     try:
+        missing = [item["file"] for item in source_manifest if item.get("status") == "missing"]
+        if missing:
+            raise FileNotFoundError(f"Missing input files in {data_dir}: {missing}")
         archived_files, archived_bytes = archive_source_files(
             engine, batch_id, data_dir, source_manifest
         )
-        missing = [name for name in required if not (data_dir / name).exists()]
-        if missing:
-            raise FileNotFoundError(f"Missing input files in {data_dir}: {missing}")
 
         # Transform the exact archived bytes, not a second read from mutable paths.
         raw_sales = pd.read_csv(io.BytesIO(read_source_file(engine, batch_id, "sales.csv")))
