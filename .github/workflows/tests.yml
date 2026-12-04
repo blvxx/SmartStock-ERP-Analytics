@@ -41,5 +41,19 @@ jobs:
         run: python -m smartstock.cli generate
       - name: Run unit and database integration tests
         run: pytest -q
-      - name: Run ETL smoke test
+      - name: Run ETL smoke test (SQLite)
+        run: python -m smartstock.cli run
+      - name: Create isolated PostgreSQL ETL database
+        run: |
+          python - <<'PY'
+          import psycopg
+          with psycopg.connect(
+              "postgresql://smartstock:smartstock@localhost:5432/postgres",
+              autocommit=True,
+          ) as connection:
+              connection.execute("CREATE DATABASE smartstock_etl_test")
+          PY
+      - name: Run ETL smoke test (PostgreSQL)
+        env:
+          DATABASE_URL: postgresql+psycopg://smartstock:smartstock@localhost:5432/smartstock_etl_test
         run: python -m smartstock.cli run
