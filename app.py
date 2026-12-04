@@ -23,6 +23,8 @@ try:
     sales=read_table(engine,"sales"); products=read_table(engine,"products")
     inv=read_table(engine,"inventory"); abc=read_table(engine,"abc_xyz")
     replenishment=read_table(engine,"replenishment")
+    forecasts=read_table(engine,"demand_forecasts")
+    evaluation=read_table(engine,"forecast_evaluation")
 except Exception:
     st.info("Данные пока не загружены. Нажми «Сгенерировать демоданные», затем «Запустить ETL»."); st.stop()
 if sales.empty:
@@ -60,6 +62,41 @@ if not replenishment.empty:
     st.dataframe(replenishment[replenishment["stockout_risk"].astype(bool)],use_container_width=True,hide_index=True)
     st.caption("Точка заказа рассчитана по среднему дневному спросу, сроку поставки и страховому запасу.")
 else: st.info("Нет данных для расчета пополнения.")
+
+st.divider()
+st.header("Прогноз спроса")
+st.caption("Ежедневный прогноз на 14 дней. Модель выбирается отдельно для каждого товара по скользящей проверке на прошлых периодах.")
+if forecasts.empty:
+    st.info("Для прогноза пока недостаточно истории. Требуется минимум 28 дневных наблюдений и история для backtesting.")
+else:
+    forecasts["date"]=pd.to_datetime(forecasts["date"])
+    forecast_products=sorted(forecasts["product_id"].unique())
+    selected_product=st.selectbox("Товар для прогноза",forecast_products)
+    product_forecast=forecasts[forecasts["product_id"].eq(selected_product)].sort_values("date")
+    actual=sales[
+        sales["product_id"].eq(selected_product)
+        & sales.get("operation_type",pd.Series("SALE",index=sales.index)).eq("SALE")
+    ].copy()
+    actual_daily=actual.groupby(actual["date"].dt.normalize(),as_index=False)["quantity"].sum()
+    actual_daily=actual_daily.rename(columns={"date":"ds","quantity":"Факт"})
+    predicted=product_forecast.rename(columns={"date":"ds","forecast_quantity":"Прогноз"})
+    chart=pd.concat([
+        actual_daily[["ds","Факт"]].assign(Тип="Факт").rename(columns={"Факт":"Количество"}),
+        predicted[["ds","Прогноз"]].assign(Тип="Прогноз").rename(columns={"Прогноз":"Количество"}),
+    ],ignore_index=True)
+    st.plotly_chart(px.line(chart,x="ds",y="Количество",color="Тип",markers=True),use_container_width=True)
+    chosen_model=str(product_forecast["model"].iloc[0])
+    validation_wape=float(product_forecast["validation_wape"].iloc[0])
+    m1,m2,m3=st.columns(3)
+    m1.metric("Выбранная модель",chosen_model)
+    m2.metric("WAPE на проверке",f"{validation_wape:.1%}" if pd.notna(validation_wape) else "н/д")
+    m3.metric("Прогноз на 14 дней",f'{product_forecast["forecast_quantity"].sum():.1f} шт.')
+    st.dataframe(product_forecast,use_container_width=True,hide_index=True)
+    st.subheader("Сравнение моделей")
+    product_scores=evaluation[evaluation["product_id"].eq(selected_product)].sort_values("wape")
+    st.dataframe(product_scores,use_container_width=True,hide_index=True)
+    st.caption("WAPE = сумма абсолютных ошибок / сумма фактического спроса. Меньше — лучше. Это baseline-прогноз, а не гарантия будущих продаж.")
+
 st.subheader("Качество данных")
 rejects=read_table(engine,"quality_rejects")
 st.metric("Отклоненные строки",len(rejects))
