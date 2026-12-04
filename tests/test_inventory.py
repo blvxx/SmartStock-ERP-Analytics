@@ -1,5 +1,6 @@
+import pandas as pd
 import pytest
-from smartstock.inventory import calculate_safety_stock, calculate_reorder_point, replenishment_recommendation
+from smartstock.inventory import calculate_safety_stock,calculate_reorder_point,replenishment_recommendation,build_replenishment
 
 def test_reorder_point():
     assert calculate_reorder_point(10,5,20)==70
@@ -14,3 +15,17 @@ def test_recommendation_flags_risk():
 
 def test_negative_stock_rejected():
     with pytest.raises(ValueError): replenishment_recommendation(-1,2,3,1)
+
+def test_build_replenishment_uses_latest_stock_and_daily_calendar():
+    inventory=pd.DataFrame([
+      {"snapshot_date":"2026-01-01","product_id":"P1","warehouse_id":"W1","stock_quantity":20,"unit_cost":10},
+      {"snapshot_date":"2026-01-02","product_id":"P1","warehouse_id":"W1","stock_quantity":5,"unit_cost":10},
+    ])
+    sales=pd.DataFrame([
+      {"date":"2026-01-01","product_id":"P1","warehouse_id":"W1","quantity":10},
+    ])
+    products=pd.DataFrame([{"product_id":"P1","product_name":"Товар 1","category":"A","lead_time_days":2}])
+    result=build_replenishment(inventory,sales,products)
+    assert result.loc[0,"current_stock"]==5
+    assert result.loc[0,"stockout_risk"] is True or bool(result.loc[0,"stockout_risk"])
+    assert result.loc[0,"suggested_order_qty"]>0
