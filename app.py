@@ -5,7 +5,7 @@ import plotly.express as px
 from smartstock.config import DATA_DIR,DATABASE_URL
 from smartstock.demo_data import generate_demo_data
 from smartstock.etl import run_etl
-from smartstock.storage import get_engine,read_source_archive_manifest,read_table
+from smartstock.storage import get_engine,read_source_archive_manifest,read_table,upgrade_schema
 
 st.set_page_config(page_title="SmartStock ERP",page_icon="📦",layout="wide")
 st.title("SmartStock ERP Analytics")
@@ -19,6 +19,7 @@ with st.sidebar:
         st.session_state["etl_result"]=run_etl(DATA_DIR,DATABASE_URL); st.success("ETL завершен")
     st.caption("БД: "+("SQLite" if DATABASE_URL.startswith("sqlite") else "PostgreSQL"))
 try:
+    upgrade_schema(DATABASE_URL)
     engine=get_engine(DATABASE_URL)
     sales=read_table(engine,"sales"); products=read_table(engine,"products")
     inv=read_table(engine,"inventory"); abc=read_table(engine,"abc_xyz")
