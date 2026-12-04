@@ -1,12 +1,24 @@
 # Architecture and design decisions
 
-- **Source boundary:** 1C exports CSV UTF-8; demo generator provides the same schema.
-- **Raw layer:** archive source deliveries and checksums in production.
-- **Validation:** schema, dates, numeric parsing, operation type/sign checks, duplicate source keys and referential integrity.
-- **Transform:** signed returns are retained; net demand and financial metrics include their effect.
-- **Storage:** SQLAlchemy URL selects SQLite (local default) or PostgreSQL.
+- **Source boundary:** 1C exports CSV UTF-8; the deterministic demo generator provides the same contract.
+- **Source identity:** sales use `(source_document_id, source_line_number)`; inventory snapshots use `(snapshot_date, product_id, warehouse_id)`.
+- **Validation:** required schema, parseable dates, finite numeric values, positive integer line numbers, signed operation rules, duplicate source keys and reference integrity.
+- **Load semantics:** source entities use dialect-native SQLite/PostgreSQL upserts inside a transaction. Re-delivery updates matching business keys instead of inserting duplicates. Product and warehouse master data are merged; historical facts are not deleted when absent from a later file.
+- **Derived layer:** ABC/XYZ, replenishment and forecast tables are rebuilt from the accepted source set. These are analytical projections, not source-of-record entities.
+- **Transform:** signed returns are retained for financial reporting; demand forecasts use SALE rows only.
+- **Storage:** SQLAlchemy URL selects SQLite (local default) or PostgreSQL. Unique indexes enforce source business keys at the database layer.
 - **Serving:** Streamlit reads persisted tables; SQL examples document a star-schema target.
-- **Reliability:** deterministic synthetic data, pytest and GitHub Actions.
+- **Reliability:** deterministic synthetic data, unit tests, SQLite round-trip tests, PostgreSQL service integration tests and GitHub Actions.
+
+## Transaction boundary
+
+Each call to `load_frames` runs in one database transaction. A failure during an upsert or derived-table rebuild rolls back that load batch. The current pipeline reads complete CSV extracts and rebuilds derived marts; it is not yet a streaming or watermark-based incremental extractor.
 
 ## Production gaps
-Add a staging schema, merge/upsert strategy, extraction watermark, batch ID, audit log, schema migrations, secret management, observability and PostgreSQL integration CI before production use.
+
+- Persisted ETL run history, batch/file checksums and structured failure diagnostics.
+- Alembic-managed versioned schema and controlled deployment/rollback.
+- Staging tables and explicit source delivery manifests with replay controls.
+- True incremental 1C extraction using a stable watermark and overlap window.
+- Contract tests against a real 1C configuration (УТ/УНФ/ERP) and reconciliations against standard reports.
+- Secrets management, role separation, backups, metrics/alerts and deployment hardening.
