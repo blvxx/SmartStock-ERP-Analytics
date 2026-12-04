@@ -38,7 +38,7 @@ def test_backtest_uses_future_holdout_and_returns_metrics():
     dates = pd.date_range("2026-01-01", periods=70, freq="D")
     demand = pd.DataFrame({"product_id": "P1", "date": dates, "quantity": [4.0] * 70})
     evaluation = evaluate_models(demand, horizon=7, min_train_size=28, step=7, max_folds=4)
-    assert set(evaluation["model"]) == {"naive", "moving_average_7", "seasonal_naive_7"}
+    assert set(evaluation["model"]) == {"naive", "moving_average_7", "seasonal_naive_7", "croston", "sba"}
     assert (evaluation["mae"] == 0).all()
     assert (evaluation["rmse"] == 0).all()
     assert (evaluation["wape"] == 0).all()
@@ -58,3 +58,30 @@ def test_run_forecasting_handles_empty_sales():
     forecasts, evaluation = run_forecasting(pd.DataFrame())
     assert forecasts.empty
     assert evaluation.empty
+
+
+
+def test_croston_and_sba_forecast_intermittent_demand():
+    from smartstock.forecasting import forecast_series
+
+    history = pd.Series([0, 0, 4, 0, 0, 0, 8, 0, 0, 0])
+    croston = forecast_series(history, 4, "croston")
+    sba = forecast_series(history, 4, "sba")
+    assert len(croston) == 4
+    assert (croston == croston[0]).all()
+    assert (sba == sba[0]).all()
+    assert croston[0] > sba[0] > 0
+
+
+def test_croston_returns_zero_for_all_zero_history():
+    from smartstock.forecasting import forecast_series
+
+    assert forecast_series(pd.Series([0, 0, 0, 0]), 3, "croston").tolist() == [0, 0, 0]
+    assert forecast_series(pd.Series([0, 0, 0, 0]), 3, "sba").tolist() == [0, 0, 0]
+
+
+def test_croston_alpha_validation():
+    from smartstock.forecasting import _croston_rate
+
+    with pytest.raises(ValueError, match="alpha"):
+        _croston_rate(np.array([0, 1, 0]), alpha=0)
