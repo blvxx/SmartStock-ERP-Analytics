@@ -6,6 +6,7 @@ from smartstock.config import DATA_DIR,DATABASE_URL
 from smartstock.demo_data import generate_demo_data
 from smartstock.etl import run_etl
 from smartstock.procurement import build_procurement_plan
+from smartstock.scenarios import run_procurement_scenarios
 from smartstock.storage import get_engine,read_source_archive_manifest,read_table,upgrade_schema
 
 st.set_page_config(page_title="SmartStock ERP",page_icon="📦",layout="wide")
@@ -135,6 +136,20 @@ try:
     st.caption("Бюджет распределяется по P1→P4 и экспозиции дефицита. Строка не уменьшается ниже MOQ/кратности: если целиком не помещается в остаток бюджета, заказ блокируется.")
 except ValueError as exc:
     st.error(f"Не удалось построить план закупок: {exc}")
+
+with st.expander("Стресс-сценарии закупки",expanded=False):
+    scenario_view=run_procurement_scenarios(
+        replenishment_view,supplier_terms,open_purchase_orders,inventory_priority,budget=procurement_budget
+    )
+    st.dataframe(
+        scenario_view,
+        use_container_width=True,hide_index=True,
+        column_config={
+            "unconstrained_order_value":st.column_config.NumberColumn("Потребность без лимита, ₽",format="%.2f"),
+            "budgeted_order_value":st.column_config.NumberColumn("В пределах бюджета, ₽",format="%.2f"),
+        },
+    )
+    st.caption("Сценарии моделируют рост спроса, увеличение срока поставки и изменение закупочной цены. Это what-if оценка, а не прогноз вероятности событий.")
 
 st.subheader("Рекомендации по пополнению")
 if not replenishment_view.empty:
