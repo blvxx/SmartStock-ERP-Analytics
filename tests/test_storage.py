@@ -3,7 +3,9 @@ import os
 import pandas as pd
 import pytest
 
-from smartstock.storage import finish_etl_run, get_engine, load_frames, read_table, start_etl_run
+from sqlalchemy import inspect
+
+from smartstock.storage import finish_etl_run, get_engine, load_frames, read_table, start_etl_run, upgrade_schema
 
 
 def _roundtrip(database_url: str):
@@ -132,5 +134,18 @@ def test_etl_run_audit_roundtrip_on_postgresql():
         assert len(selected) == 1
         assert selected.iloc[0]["status"] == "success"
         assert selected.iloc[0]["source_rows"] == 8
+    finally:
+        engine.dispose()
+
+
+
+def test_alembic_upgrade_creates_versioned_audit_schema(tmp_path):
+    database_url = f"sqlite:///{tmp_path / 'migrated.db'}"
+    upgrade_schema(database_url)
+    engine = get_engine(database_url)
+    try:
+        inspector = inspect(engine)
+        assert inspector.has_table("etl_runs")
+        assert inspector.has_table("alembic_version")
     finally:
         engine.dispose()
