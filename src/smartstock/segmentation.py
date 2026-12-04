@@ -31,6 +31,12 @@ def calculate_xyz(sales: pd.DataFrame, x_limit: float = 0.10, y_limit: float = 0
     if required - set(sales.columns):
         raise ValueError(f"Missing columns: {sorted(required - set(sales.columns))}")
     data = sales.copy()
+    if "operation_type" in data.columns:
+        data = data[data["operation_type"].astype(str).str.upper().eq("SALE")].copy()
+    else:
+        data = data[pd.to_numeric(data["quantity"], errors="coerce").gt(0)].copy()
+    if data.empty:
+        return pd.DataFrame(columns=["product_id", "monthly_mean_demand", "demand_cv", "xyz_class"])
     data["date"] = pd.to_datetime(data["date"])
     data["month"] = data["date"].dt.to_period("M")
     # Include zero-sales months across the observed period for every product.
