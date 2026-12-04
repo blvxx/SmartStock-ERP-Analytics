@@ -5,7 +5,7 @@ import plotly.express as px
 from smartstock.config import DATA_DIR,DATABASE_URL
 from smartstock.demo_data import generate_demo_data
 from smartstock.etl import run_etl
-from smartstock.storage import get_engine,read_table
+from smartstock.storage import get_engine,read_source_archive_manifest,read_table
 
 st.set_page_config(page_title="SmartStock ERP",page_icon="📦",layout="wide")
 st.title("SmartStock ERP Analytics")
@@ -103,6 +103,22 @@ else:
     product_scores=evaluation[evaluation["product_id"].eq(selected_product)].sort_values("wape")
     st.dataframe(product_scores,use_container_width=True,hide_index=True)
     st.caption("WAPE = сумма абсолютных ошибок / сумма фактического спроса. Меньше — лучше. Это baseline-прогноз, а не гарантия будущих продаж.")
+
+with st.expander("Архив исходных выгрузок", expanded=False):
+    archive_manifest = read_source_archive_manifest(engine)
+    archive_files = len(archive_manifest)
+    archive_bytes = int(archive_manifest["size_bytes"].sum()) if archive_files else 0
+    a1, a2 = st.columns(2)
+    a1.metric("Файлов в архиве", f"{archive_files:,}")
+    a2.metric("Объем архива", f"{archive_bytes / (1024 * 1024):.2f} МБ")
+    if archive_files:
+        st.dataframe(
+            archive_manifest[["batch_id", "file_name", "size_bytes", "sha256", "archived_at"]],
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.caption("Архив появится после первого успешного чтения исходных файлов.")
 
 st.subheader("Качество данных")
 rejects=read_table(engine,"quality_rejects")
