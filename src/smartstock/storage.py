@@ -592,7 +592,8 @@ def _upsert_frame(conn, table_name: str, frame: pd.DataFrame, keys: tuple[str, .
     if not set(keys).issubset(frame.columns):
         raise ValueError(f"{table_name} is missing upsert key columns: {keys}")
     table = _ensure_table(conn, table_name, frame)
-    index_name = "uq_" + table_name + "_" + "_".join(keys)
+    index_suffix = hashlib.sha1("|".join(keys).encode("utf-8")).hexdigest()[:10]
+    index_name = f"uq_{table_name[:40]}_{index_suffix}"
     Index(index_name, *(table.c[key] for key in keys), unique=True).create(conn, checkfirst=True)
 
     records = _records(frame)
