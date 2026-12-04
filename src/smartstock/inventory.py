@@ -37,6 +37,10 @@ def build_replenishment(inventory: pd.DataFrame, sales: pd.DataFrame, products: 
     latest=latest[["product_id","warehouse_id","stock_quantity","snapshot_date"]].rename(columns={"stock_quantity":"current_stock"})
     sales=sales.copy()
     if not sales.empty:
+        if "operation_type" in sales.columns:
+            sales=sales[sales["operation_type"].astype(str).str.upper().eq("SALE")].copy()
+        else:
+            sales=sales[pd.to_numeric(sales["quantity"],errors="coerce").gt(0)].copy()
         sales["date"]=pd.to_datetime(sales["date"])
         calendar=pd.date_range(sales["date"].min().normalize(),sales["date"].max().normalize(),freq="D")
     else:
