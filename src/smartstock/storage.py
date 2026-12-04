@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -8,7 +10,7 @@ from typing import Any
 import pandas as pd
 from sqlalchemy import (
     Column, DateTime, Index, Integer, JSON, MetaData, String, Table, Text,
-    create_engine, insert, text, update,
+    create_engine, insert, select, text, update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -22,6 +24,16 @@ UPSERT_KEYS: dict[str, tuple[str, ...]] = {
 }
 UPSERT_CHUNK_SIZE = 100
 AUDIT_METADATA = MetaData()
+SOURCE_BATCHES = Table(
+    "source_batches",
+    AUDIT_METADATA,
+    Column("batch_id", String(36), primary_key=True),
+    Column("manifest_sha256", String(64), nullable=False, unique=True),
+    Column("source_manifest", JSON, nullable=False),
+    Column("first_seen_at", DateTime(timezone=True), nullable=False),
+    Column("last_seen_at", DateTime(timezone=True), nullable=False),
+    Column("delivery_count", Integer, nullable=False, default=1),
+)
 ETL_RUNS = Table(
     "etl_runs",
     AUDIT_METADATA,
@@ -37,6 +49,8 @@ ETL_RUNS = Table(
     Column("replenishment_rows", Integer),
     Column("forecast_rows", Integer),
     Column("error_message", Text),
+    Column("source_batch_id", String(36)),
+    Column("duplicate_delivery", Integer, nullable=False, default=0),
 )
 
 
@@ -63,7 +77,48 @@ def get_engine(database_url: str) -> Engine:
     return create_engine(database_url, future=True, pool_pre_ping=True)
 
 
-def start_etl_run(engine: Engine, source_manifest: list[dict[str, Any]]) -> str:
+def register_source_batch(engine: Engine, source_manifest: list[dict[str, Any]]) -> tuple[str, bool]:
+    """Register a content-addressed source delivery and flag exact manifest replays."""
+    canonical = json.dumps(source_manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    manifest_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    now = datetime.now(timezone.utc)
+    proposed_id = str(uuid.uuid4())
+    dialect = engine.dialect.name
+    insert_fn = sqlite_insert if dialect == "sqlite" else pg_insert if dialect == "postgresql" else None
+    if insert_fn is None:
+        raise ValueError(f"Source batch registry is not configured for dialect: {dialect}")
+
+    with engine.begin() as conn:
+        statement = insert_fn(SOURCE_BATCHES).values(
+            batch_id=proposed_id,
+            manifest_sha256=manifest_hash,
+            source_manifest=source_manifest,
+            first_seen_at=now,
+            last_seen_at=now,
+            delivery_count=1,
+        ).on_conflict_do_nothing(index_elements=[SOURCE_BATCHES.c.manifest_sha256])
+        inserted = conn.execute(statement).rowcount == 1
+        if not inserted:
+            conn.execute(
+                update(SOURCE_BATCHES)
+                .where(SOURCE_BATCHES.c.manifest_sha256 == manifest_hash)
+                .values(
+                    last_seen_at=now,
+                    delivery_count=SOURCE_BATCHES.c.delivery_count + 1,
+                )
+            )
+        batch_id = conn.execute(
+            select(SOURCE_BATCHES.c.batch_id).where(SOURCE_BATCHES.c.manifest_sha256 == manifest_hash)
+        ).scalar_one()
+    return str(batch_id), not inserted
+
+
+def start_etl_run(
+    engine: Engine,
+    source_manifest: list[dict[str, Any]],
+    source_batch_id: str | None = None,
+    duplicate_delivery: bool = False,
+) -> str:
     run_id = str(uuid.uuid4())
     with engine.begin() as conn:
         ETL_RUNS.create(conn, checkfirst=True)
@@ -72,6 +127,8 @@ def start_etl_run(engine: Engine, source_manifest: list[dict[str, Any]]) -> str:
             status="running",
             started_at=datetime.now(timezone.utc),
             source_manifest=source_manifest,
+            source_batch_id=source_batch_id,
+            duplicate_delivery=int(duplicate_delivery),
         ))
     return run_id
 
@@ -195,7 +252,7 @@ def read_table(engine: Engine, table: str) -> pd.DataFrame:
     allowed = {
         "sales", "inventory", "products", "warehouses", "abc_xyz",
         "replenishment", "demand_forecasts", "forecast_evaluation",
-        "quality_rejects", "etl_runs",
+        "quality_rejects", "etl_runs", "source_batches",
     }
     if table not in allowed:
         raise ValueError("Unknown table")
