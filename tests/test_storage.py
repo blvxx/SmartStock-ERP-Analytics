@@ -3,7 +3,7 @@ import os
 import pandas as pd
 import pytest
 
-from smartstock.storage import get_engine, load_frames, read_table
+from smartstock.storage import finish_etl_run, get_engine, load_frames, read_table, start_etl_run
 
 
 def _roundtrip(database_url: str):
@@ -100,5 +100,37 @@ def test_upsert_rejects_missing_business_key():
     try:
         with pytest.raises(ValueError, match="missing upsert key"):
             load_frames(engine, {"sales": pd.DataFrame({"product_id": ["P1"]})})
+    finally:
+        engine.dispose()
+
+
+
+def test_etl_run_audit_roundtrip_on_sqlite():
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        run_id = start_etl_run(engine, [{"file": "sales.csv", "sha256": "abc123"}])
+        finish_etl_run(engine, run_id, "success", metrics={"source_rows": 12, "accepted_rows": 11, "rejected_rows": 1})
+        runs = read_table(engine, "etl_runs")
+        assert len(runs) == 1
+        assert runs.iloc[0]["status"] == "success"
+        assert runs.iloc[0]["source_rows"] == 12
+        assert runs.iloc[0]["finished_at"] is not None
+    finally:
+        engine.dispose()
+
+
+def test_etl_run_audit_roundtrip_on_postgresql():
+    database_url = os.getenv("SMARTSTOCK_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("PostgreSQL integration URL is not configured")
+    engine = get_engine(database_url)
+    try:
+        run_id = start_etl_run(engine, [{"file": "sales.csv", "sha256": "pg-abc123"}])
+        finish_etl_run(engine, run_id, "success", metrics={"source_rows": 8, "accepted_rows": 8, "rejected_rows": 0})
+        runs = read_table(engine, "etl_runs")
+        selected = runs[runs["run_id"].eq(run_id)]
+        assert len(selected) == 1
+        assert selected.iloc[0]["status"] == "success"
+        assert selected.iloc[0]["source_rows"] == 8
     finally:
         engine.dispose()
