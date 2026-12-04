@@ -149,3 +149,18 @@ def test_alembic_upgrade_creates_versioned_audit_schema(tmp_path):
         assert inspector.has_table("alembic_version")
     finally:
         engine.dispose()
+
+
+
+def test_postgresql_alembic_upgrade_records_schema_revision():
+    database_url = os.getenv("SMARTSTOCK_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("PostgreSQL integration URL is not configured")
+    upgrade_schema(database_url)
+    engine = get_engine(database_url)
+    try:
+        inspector = inspect(engine)
+        assert inspector.has_table("etl_runs")
+        assert inspector.has_table("alembic_version")
+    finally:
+        engine.dispose()
