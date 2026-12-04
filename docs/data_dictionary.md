@@ -125,12 +125,13 @@ Only OPEN/PARTIAL outstanding quantities due no later than the new supplier's pl
 Migration `20261205_0010` adds a reporting layer without changing operational table grains:
 
 - `vw_dim_date`: ISO date key plus year, quarter, month, day and year-month attributes for dates currently observed in the facts.
+- `vw_dim_supplier`: distinct supplier identifiers from supplier terms and current procurement proposals; descriptive supplier master attributes are not yet part of the source contract.
 - `vw_star_fact_sales`: source document line grain.
 - `vw_star_fact_inventory`: product/warehouse/snapshot grain.
-- `vw_star_fact_replenishment`: product/warehouse/planning snapshot grain.
+- `vw_star_fact_replenishment`: current product/warehouse planning row; its snapshot date is descriptive because the mart is rebuilt to current state.
 - `vw_star_fact_forecast`: product/forecast-date grain.
-- `vw_star_fact_procurement`: product/warehouse/procurement snapshot grain.
+- `vw_star_fact_procurement`: current product/warehouse proposal row; its snapshot date is descriptive because the mart is rebuilt to current state.
 
-The product and warehouse dimensions reuse `vw_dim_product` and `vw_dim_warehouse` from migration `20261204_0007`. All facts expose natural dimension keys and do not join dimensions into their rows. Use one-to-many, single-direction dimension-to-fact relationships in Power BI. Never join fact tables directly: aggregate measures independently to avoid row multiplication.
+The product and warehouse dimensions reuse `vw_dim_product` and `vw_dim_warehouse` from migration `20261204_0007`; `vw_dim_supplier` is added in migration `20261205_0011`. All facts expose natural dimension keys and do not join dimensions into their rows. Use one-to-many, single-direction dimension-to-fact relationships in Power BI. Never join fact tables directly: aggregate measures independently to avoid row multiplication.
 
-The date view contains observed dates rather than a continuous calendar. Create a continuous date table in Power BI or Power Query when visuals need dates with no activity. Product and warehouse attributes are current-state values; this model does not implement slowly changing dimensions. See [power_bi_star_schema.md](power_bi_star_schema.md) for detailed relationships and starter DAX measures.
+Replenishment and procurement marts are overwritten with each ETL refresh and therefore do not preserve historical planning snapshots. The date view contains observed dates rather than a continuous calendar. Create a continuous date table in Power BI or Power Query when visuals need dates with no activity. Product and warehouse attributes are current-state values; this model does not implement slowly changing dimensions. See [power_bi_star_schema.md](power_bi_star_schema.md) for detailed relationships and starter DAX measures.
