@@ -166,6 +166,16 @@ def run_etl(
         forecast_evaluation_history = forecast_evaluation.copy()
         if not forecast_evaluation_history.empty and snapshot_date is not None:
             forecast_evaluation_history.insert(0, "snapshot_date", pd.to_datetime(snapshot_date).date() if not hasattr(snapshot_date, "year") else snapshot_date)
+        forecast_vintages = forecasts.copy()
+        if not forecast_vintages.empty and snapshot_date is not None:
+            vintage_snapshot_date = pd.to_datetime(snapshot_date).date()
+            forecast_vintages["etl_run_id"] = run_id
+            forecast_vintages["snapshot_date"] = vintage_snapshot_date
+            forecast_vintages["forecast_date"] = pd.to_datetime(forecast_vintages["date"]).dt.date
+            forecast_vintages["lead_days"] = (
+                pd.to_datetime(forecast_vintages["forecast_date"]) - pd.Timestamp(vintage_snapshot_date)
+            ).dt.days
+            forecast_vintages = forecast_vintages.drop(columns=["date"])
 
         load_frames(engine, {
             "sales": sales,
@@ -187,6 +197,7 @@ def run_etl(
             "inventory_priority_history": priority_history,
             "abc_xyz_history": abc_history,
             "forecast_evaluation_history": forecast_evaluation_history,
+            "forecast_vintages": forecast_vintages,
         })
         checkpoint = None
         if normalized_watermark is not None:
