@@ -71,6 +71,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - Revenue, COGS, gross profit and gross margin.
 - ABC classification by cumulative revenue share and XYZ classification by monthly demand coefficient of variation.
 - Inventory snapshots, average inventory, turnover and days inventory outstanding (DIO).
+- Inventory economics mart: stock working capital at cost, days of cover, excess stock above a 30-day demand target, shortage value, annualized holding-cost estimate and seven-day gross-margin exposure proxy.
 - Reorder point and suggested replenishment quantity using configurable lead time and service-level z-score.
 - Demand forecasting baselines: last observation, 7-day moving average and 7-day seasonal naive.
 - Expanding-window time-series backtesting with MAE, RMSE and WAPE; forecasts are selected per product by lowest validation WAPE.
@@ -104,6 +105,10 @@ The lowest-WAPE baseline is selected independently per product. This is a transp
 - **DIO** = average inventory value / COGS × days in period.
 - **Reorder point** = average daily demand × lead time + safety stock.
 - **Safety stock** = z × daily demand standard deviation × √lead time.
+- **Excess stock value** = max(0, on-hand units − target coverage units) × unit cost.
+- **Shortage value** = max(0, target coverage units − on-hand units) × unit cost.
+- **Annual holding-cost estimate** = current inventory value × assumed annual holding-cost rate (25% by default).
+- **Stockout exposure proxy** = recent average daily gross margin × 7 days when stock is below the 30-day target. This is an at-risk estimate, not booked lost sales.
 
 All monetary values are in fictional RUB. Thresholds and service levels are demo assumptions, not procurement advice.
 
@@ -133,7 +138,7 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 2. Connect a configuration-specific 1C extractor that reads from the previous checkpoint minus an overlap window through a captured upper bound, emits a complete manifest, and advances the cursor only after successful load. The current CLI records a cursor for a delivered extract; it does not itself query 1C or filter source rows incrementally.
 3. Add deployment-grade retention, backup/restore and schema drift checks for the now-versioned source and analytical tables.
 4. Add configurable archive retention, external object storage for large extracts, and access controls before production use.
-4. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
+5. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
 5. Add contract tests and reconciliation against a real 1C configuration.
 6. Add a Power BI model and report once a compatible authoring environment is available.
 
