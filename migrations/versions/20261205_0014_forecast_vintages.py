@@ -19,6 +19,7 @@ def upgrade() -> None:
         sa.Column("product_id", sa.String(128), primary_key=True),
         sa.Column("forecast_date", sa.Date(), primary_key=True),
         sa.Column("snapshot_date", sa.Date(), nullable=False),
+        sa.Column("lead_days", sa.Integer(), nullable=False),
         sa.Column("model", sa.String(64), nullable=False),
         sa.Column("forecast_quantity", sa.Float(), nullable=False),
         sa.Column("validation_wape", sa.Float()),
@@ -38,7 +39,7 @@ def upgrade() -> None:
                v.product_id, v.forecast_date,
                CAST(v.forecast_date AS VARCHAR(10)) AS date_key,
                v.model, v.forecast_quantity, v.validation_wape,
-               CAST(julianday(v.forecast_date) - julianday(v.snapshot_date) AS INTEGER) AS lead_days,
+               v.lead_days,
                CASE
                  WHEN v.forecast_date <= (SELECT MAX(date) FROM sales)
                  THEN COALESCE(a.actual_quantity, 0)
