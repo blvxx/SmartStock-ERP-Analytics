@@ -89,6 +89,7 @@ def register_source_batch(engine: Engine, source_manifest: list[dict[str, Any]])
         raise ValueError(f"Source batch registry is not configured for dialect: {dialect}")
 
     with engine.begin() as conn:
+        SOURCE_BATCHES.create(conn, checkfirst=True)
         statement = insert_fn(SOURCE_BATCHES).values(
             batch_id=proposed_id,
             manifest_sha256=manifest_hash,
