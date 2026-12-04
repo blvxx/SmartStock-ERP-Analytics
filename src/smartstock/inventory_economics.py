@@ -65,7 +65,7 @@ def build_inventory_economics(
             & demand["warehouse_id"].eq(row.warehouse_id)
         ] if not demand.empty else demand
         if not subset.empty:
-            end = subset["date"].max().normalize()
+            end = pd.Timestamp(row.snapshot_date).normalize()
             start = end - pd.Timedelta(days=29)
             recent = subset[subset["date"].dt.normalize().between(start, end)]
             daily = recent.groupby(recent["date"].dt.normalize())["quantity"].sum()
