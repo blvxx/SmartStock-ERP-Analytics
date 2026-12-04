@@ -11,8 +11,10 @@ from smartstock.storage import get_engine, read_source_file, read_table
 
 def test_generator_creates_expected_files(tmp_path: Path):
     frames = generate_demo_data(tmp_path, seed=7, months=3)
-    assert set(frames) == {"sales", "products", "warehouses", "inventory"}
+    assert set(frames) == {"sales", "products", "warehouses", "inventory", "supplier_terms", "open_purchase_orders"}
     assert (tmp_path / "sales.csv").exists()
+    assert (tmp_path / "supplier_terms.csv").exists()
+    assert (tmp_path / "open_purchase_orders.csv").exists()
 
 
 def test_duplicate_and_return_sign_validation():
