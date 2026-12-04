@@ -6,7 +6,7 @@ import pytest
 from smartstock.data_quality import validate_inventory, validate_products, validate_sales, validate_warehouses
 from smartstock.demo_data import generate_demo_data
 from smartstock.etl import run_etl
-from smartstock.storage import get_engine, read_table
+from smartstock.storage import get_engine, read_source_file, read_table
 
 
 def test_generator_creates_expected_files(tmp_path: Path):
@@ -139,6 +139,8 @@ def test_etl_audit_flags_exact_source_replay(tmp_path: Path):
     assert first["duplicate_delivery"] is False
     assert second["duplicate_delivery"] is True
     assert first["source_batch_id"] == second["source_batch_id"]
+    assert first["archived_source_files"] == 4
+    assert second["archived_source_files"] == 0
 
     engine = get_engine(database_url)
     try:
@@ -146,6 +148,8 @@ def test_etl_audit_flags_exact_source_replay(tmp_path: Path):
         assert runs["duplicate_delivery"].tolist() == [0, 1]
         assert runs["source_batch_id"].nunique() == 1
         batches = read_table(engine, "source_batches")
+        archived_sales = read_source_file(engine, first["source_batch_id"], "sales.csv")
+        assert archived_sales.startswith(b"source_document_id")
         assert len(batches) == 1
         assert batches.iloc[0]["delivery_count"] == 2
     finally:
