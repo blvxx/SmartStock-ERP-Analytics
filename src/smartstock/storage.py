@@ -59,6 +59,9 @@ ETL_RUNS = Table(
     Column("products", Integer),
     Column("replenishment_rows", Integer),
     Column("forecast_rows", Integer),
+    Column("procurement_rows", Integer), Column("procurement_value", Float),
+    Column("procurement_budget_blocked_rows", Integer), Column("supplier_terms_rows", Integer),
+    Column("open_purchase_order_lines", Integer),
     Column("error_message", Text),
     Column("source_batch_id", String(36)),
     Column("duplicate_delivery", Integer, nullable=False, default=0),
@@ -529,6 +532,11 @@ def finish_etl_run(
         "products": metrics.get("products"),
         "replenishment_rows": metrics.get("replenishment_rows"),
         "forecast_rows": metrics.get("forecast_rows"),
+        "procurement_rows": metrics.get("procurement_rows"),
+        "procurement_value": metrics.get("procurement_value"),
+        "procurement_budget_blocked_rows": metrics.get("procurement_budget_blocked_rows"),
+        "supplier_terms_rows": metrics.get("supplier_terms_rows"),
+        "open_purchase_order_lines": metrics.get("open_purchase_order_lines"),
         "error_message": error_message[:2000] if error_message else None,
     }
     with engine.begin() as conn:
