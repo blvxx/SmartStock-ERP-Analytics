@@ -13,6 +13,11 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.add_column('etl_runs', sa.Column('procurement_rows', sa.Integer()))
+    op.add_column('etl_runs', sa.Column('procurement_value', sa.Float()))
+    op.add_column('etl_runs', sa.Column('procurement_budget_blocked_rows', sa.Integer()))
+    op.add_column('etl_runs', sa.Column('supplier_terms_rows', sa.Integer()))
+    op.add_column('etl_runs', sa.Column('open_purchase_order_lines', sa.Integer()))
     op.create_table(
         "supplier_terms",
         sa.Column("supplier_id", sa.String(128), primary_key=True),
@@ -71,3 +76,8 @@ def downgrade() -> None:
     op.drop_table("open_purchase_orders")
     op.drop_index("ix_supplier_terms_product", table_name="supplier_terms")
     op.drop_table("supplier_terms")
+    op.drop_column("etl_runs", "open_purchase_order_lines")
+    op.drop_column("etl_runs", "supplier_terms_rows")
+    op.drop_column("etl_runs", "procurement_budget_blocked_rows")
+    op.drop_column("etl_runs", "procurement_value")
+    op.drop_column("etl_runs", "procurement_rows")
