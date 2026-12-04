@@ -12,7 +12,8 @@ from .data_quality import (
 )
 from .forecasting import run_forecasting
 from .inventory import build_replenishment
-from .inventory_economics import build_inventory_economics\nfrom .inventory_priority import build_inventory_priority
+from .inventory_economics import build_inventory_economics
+from .inventory_priority import build_inventory_priority
 from .metrics import add_sales_metrics
 from .segmentation import build_abc_xyz
 from .storage import (
