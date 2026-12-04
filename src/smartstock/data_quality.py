@@ -80,18 +80,12 @@ def validate_sales(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     )
     sign_mismatch = sale_mismatch | return_mismatch
     rejected = data.loc[~accepted_mask].copy()
+    rejected["reject_reason"] = reasons.loc[~accepted_mask].to_numpy()
     if sign_mismatch.any():
         extra = accepted.loc[sign_mismatch].copy()
         extra["reject_reason"] = "operation_sign_mismatch"
         rejected = pd.concat([rejected, extra], ignore_index=True)
         accepted = accepted.loc[~sign_mismatch].copy()
-    rejected["reject_reason"] = rejected.get(
-        "reject_reason", pd.Series(index=rejected.index, dtype="string")
-    ).fillna("")
-    if (~accepted_mask).any():
-        rejected.loc[rejected["reject_reason"].eq(""), "reject_reason"] = reasons.loc[
-            rejected.index.intersection(reasons.index)
-        ]
     return accepted, rejected
 
 
