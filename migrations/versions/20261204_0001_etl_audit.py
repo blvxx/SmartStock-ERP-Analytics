@@ -18,4 +18,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    ETL_RUNS.drop(bind=op.get_bind(), checkfirst=True)
+    # Preserve operational audit history; dropping it would be destructive.
+    pass
