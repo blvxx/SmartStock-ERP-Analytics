@@ -101,3 +101,85 @@ def test_forecast_actual_view_excludes_returns_from_actual_demand(tmp_path: Path
             assert mismatches == 0
     finally:
         engine.dispose()
+
+
+def test_forecast_vintages_are_immutable_and_gain_actuals_later(tmp_path: Path):
+    data_dir = tmp_path / "raw"
+    database_url = f"sqlite:///{tmp_path / 'forecast-vintages.db'}"
+    generate_demo_data(data_dir, seed=29, months=3)
+
+    first_metrics = run_etl(data_dir, database_url)
+    engine = get_engine(database_url)
+    try:
+        with engine.begin() as connection:
+            vintage = connection.execute(text("""
+                SELECT etl_run_id, product_id, forecast_date, forecast_quantity
+                FROM forecast_vintages
+                ORDER BY product_id, forecast_date
+                LIMIT 1
+            """)).mappings().one()
+            assert vintage["etl_run_id"] == first_metrics["run_id"]
+            future_row = connection.execute(text("""
+                SELECT actual_quantity, absolute_error
+                FROM vw_forecast_vintage_vs_actual
+                WHERE etl_run_id=:run_id AND product_id=:product_id
+                  AND forecast_date=:forecast_date
+            """), dict(vintage)).mappings().one()
+            assert future_row["actual_quantity"] is None
+            assert future_row["absolute_error"] is None
+
+            warehouse_id = connection.execute(text("""
+                SELECT warehouse_id FROM sales WHERE product_id=:product_id LIMIT 1
+            """), {"product_id": vintage["product_id"]}).scalar_one()
+            connection.execute(text("""
+                INSERT INTO sales (
+                    source_document_id, source_line_number, date, product_id,
+                    warehouse_id, quantity, revenue, cost, operation_type,
+                    gross_profit, gross_margin, month
+                ) VALUES (
+                    'vintage-actual-test', 1, :date, :product_id,
+                    :warehouse_id, 10, 100, 60, 'SALE', 40, 0.4,
+                    substr(CAST(:date AS VARCHAR), 1, 7)
+                )
+            """), {
+                "date": vintage["forecast_date"],
+                "product_id": vintage["product_id"],
+                "warehouse_id": warehouse_id,
+            })
+            matured = connection.execute(text("""
+                SELECT actual_quantity, absolute_error
+                FROM vw_forecast_vintage_vs_actual
+                WHERE etl_run_id=:run_id AND product_id=:product_id
+                  AND forecast_date=:forecast_date
+            """), dict(vintage)).mappings().one()
+            assert matured["actual_quantity"] == 10
+            assert abs(matured["absolute_error"] - abs(vintage["forecast_quantity"] - 10)) < 1e-8
+            accuracy_rows = connection.execute(text("""
+                SELECT COUNT(*) FROM vw_forecast_vintage_accuracy
+                WHERE etl_run_id=:run_id
+            """), {"run_id": first_metrics["run_id"]}).scalar_one()
+            assert accuracy_rows > 0
+    finally:
+        engine.dispose()
+
+    # Even when the next run uses the same snapshot date, it receives a
+    # distinct run ID and does not overwrite the original forecast vintage.
+    second_metrics = run_etl(data_dir, database_url)
+    assert second_metrics["run_id"] != first_metrics["run_id"]
+    engine = get_engine(database_url)
+    try:
+        with engine.connect() as connection:
+            run_count = connection.execute(text("""
+                SELECT COUNT(DISTINCT etl_run_id) FROM forecast_vintages
+            """)).scalar_one()
+            assert run_count == 2
+            original_count = connection.execute(text("""
+                SELECT COUNT(*) FROM forecast_vintages WHERE etl_run_id=:run_id
+            """), {"run_id": first_metrics["run_id"]}).scalar_one()
+            latest_count = connection.execute(text("""
+                SELECT COUNT(*) FROM forecast_vintages WHERE etl_run_id=:run_id
+            """), {"run_id": second_metrics["run_id"]}).scalar_one()
+            assert original_count > 0
+            assert latest_count == original_count
+    finally:
+        engine.dispose()
