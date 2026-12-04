@@ -14,6 +14,14 @@ def main():
     parser.add_argument("command", choices=["generate", "migrate", "run", "all", "restore"])
     parser.add_argument("--batch-id", help="Source batch ID to restore")
     parser.add_argument(
+        "--source-name", default="1c_export",
+        help="Stable source identifier for watermark checkpointing (default: 1c_export)",
+    )
+    parser.add_argument(
+        "--watermark",
+        help="ISO-8601 source cursor covered by this extract, including timezone (e.g. 2026-12-04T20:00:00Z)",
+    )
+    parser.add_argument(
         "--output-dir",
         type=Path,
         default=DATA_DIR.parent / "restored_batches",
@@ -39,7 +47,11 @@ def main():
         frames = generate_demo_data(DATA_DIR, seed=DEMO_SEED)
         print("Generated:", {key: len(frame) for key, frame in frames.items()})
     if args.command in ("run", "all"):
-        print(run_etl(DATA_DIR, DATABASE_URL))
+        print(run_etl(
+            DATA_DIR, DATABASE_URL,
+            source_name=args.source_name if args.watermark else None,
+            watermark=args.watermark,
+        ))
 
 
 if __name__ == "__main__":
