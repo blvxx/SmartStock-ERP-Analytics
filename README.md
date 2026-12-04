@@ -67,7 +67,9 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - Expanding-window time-series backtesting with MAE, RMSE and WAPE; forecasts are selected per product by lowest validation WAPE.
 - 14-day daily forecast and model comparison in Streamlit.
 - SQLite by default; PostgreSQL via `DATABASE_URL`, with both dialects covered by GitHub Actions integration tests.
-- BSL query templates, SKD guide, pytest tests and GitHub Actions CI.
+- 1C query templates for sales, returns, products and warehouses, plus a detailed exchange contract and SKD guide.
+- ETL run history with SHA-256 source manifests and captured failures.
+- Pytest tests, SQLite/PostgreSQL integration coverage and GitHub Actions CI.
 
 ## Forecasting methodology
 
