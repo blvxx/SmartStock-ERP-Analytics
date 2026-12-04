@@ -147,6 +147,24 @@ def upgrade() -> None:
         sa.Column("snapshot_date", sa.Date()),
         sa.Column("stock_quantity", sa.Float()),
     )
+    op.create_index("ix_sales_date_product", "sales", ["date", "product_id"])
+    op.create_index("ix_sales_warehouse_date", "sales", ["warehouse_id", "date"])
+    op.create_index(
+        "ix_inventory_product_warehouse_date",
+        "inventory",
+        ["product_id", "warehouse_id", "snapshot_date"],
+    )
+    op.create_index(
+        "ix_replenishment_stockout",
+        "replenishment",
+        ["stockout_risk", "warehouse_id"],
+    )
+    op.create_index(
+        "ix_demand_forecasts_date_product",
+        "demand_forecasts",
+        ["date", "product_id"],
+    )
+    op.create_index("ix_quality_rejects_source_table", "quality_rejects", ["source_table"])
 
 
 def downgrade() -> None:
