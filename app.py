@@ -208,7 +208,7 @@ else:
     runs["started_at"]=pd.to_datetime(runs["started_at"],errors="coerce")
     runs=runs.sort_values("started_at",ascending=False).head(10)
     st.dataframe(
-        runs[["run_id","status","started_at","finished_at","source_name","source_watermark","source_batch_id","duplicate_delivery","source_rows","accepted_rows","rejected_rows","forecast_rows","error_message"]],
+        runs[["run_id","status","started_at","finished_at","source_name","source_watermark","source_batch_id","duplicate_delivery","source_rows","accepted_rows","rejected_rows","forecast_rows","procurement_rows","procurement_value","supplier_terms_rows","open_purchase_order_lines","procurement_budget_blocked_rows","error_message"]],
         use_container_width=True,
         hide_index=True,
     )
