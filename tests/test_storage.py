@@ -250,8 +250,11 @@ def test_migration_preserves_previously_etl_managed_tables(tmp_path):
     try:
         assert read_table(engine, "products").iloc[0]["product_id"] == "LEGACY-P1"
         assert read_table(engine, "sales").iloc[0]["source_document_id"] == "LEGACY-D1"
-        assert read_table(engine, "_legacy_0004_products").iloc[0]["product_id"] == "LEGACY-P1"
-        assert read_table(engine, "_legacy_0004_sales").iloc[0]["source_document_id"] == "LEGACY-D1"
+        with engine.connect() as conn:
+            legacy_products = pd.read_sql('SELECT * FROM "_legacy_0004_products"', conn)
+            legacy_sales = pd.read_sql('SELECT * FROM "_legacy_0004_sales"', conn)
+        assert legacy_products.iloc[0]["product_id"] == "LEGACY-P1"
+        assert legacy_sales.iloc[0]["source_document_id"] == "LEGACY-D1"
         assert inspect(engine).get_pk_constraint("sales")["constrained_columns"] == [
             "source_document_id", "source_line_number",
         ]
