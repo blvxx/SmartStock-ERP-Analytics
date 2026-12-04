@@ -81,7 +81,7 @@ def generate_demo_data(output_dir: Path, seed: int = 42, months: int = 12) -> di
         po_rows.append({
             "purchase_order_id": f"PO-DEMO-{i + 1:03d}",
             "line_number": 1,
-            "supplier_id": supplier_terms.iloc[product.name]["supplier_id"],
+            "supplier_id": supplier_terms.loc[supplier_terms["product_id"].eq(product["product_id"]), "supplier_id"].iloc[0],
             "product_id": product["product_id"],
             "warehouse_id": warehouse,
             "ordered_qty": ordered,
