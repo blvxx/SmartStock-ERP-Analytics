@@ -39,9 +39,12 @@ def test_backtest_uses_future_holdout_and_returns_metrics():
     demand = pd.DataFrame({"product_id": "P1", "date": dates, "quantity": [4.0] * 70})
     evaluation = evaluate_models(demand, horizon=7, min_train_size=28, step=7, max_folds=4)
     assert set(evaluation["model"]) == {"naive", "moving_average_7", "seasonal_naive_7", "croston", "sba"}
-    assert (evaluation["mae"] == 0).all()
-    assert (evaluation["rmse"] == 0).all()
-    assert (evaluation["wape"] == 0).all()
+    exact_models = evaluation[evaluation["model"].isin(["naive", "moving_average_7", "seasonal_naive_7", "croston"])]
+    assert (exact_models["mae"] == 0).all()
+    assert (exact_models["rmse"] == 0).all()
+    assert (exact_models["wape"] == 0).all()
+    sba = evaluation[evaluation["model"].eq("sba")]
+    assert (sba["mae"] > 0).all()
 
 
 def test_forecasts_start_after_last_actual_day_and_choose_best_model():
