@@ -148,6 +148,17 @@ INVENTORY_ECONOMICS = Table(
     Column("shortage_units", Float), Column("shortage_value", Float),
     Column("annual_holding_cost_estimate", Float), Column("stockout_exposure_value", Float),
 )
+INVENTORY_PRIORITY = Table(
+    "inventory_priority", AUDIT_METADATA,
+    Column("product_id", String(128), primary_key=True),
+    Column("revenue", Float), Column("gross_profit", Float),
+    Column("revenue_abc", String(1)), Column("profit_abc", String(1)),
+    Column("xyz_class", String(1)), Column("monthly_mean_demand", Float),
+    Column("demand_cv", Float), Column("inventory_value", Float),
+    Column("excess_stock_value", Float), Column("shortage_value", Float),
+    Column("stockout_exposure_value", Float), Column("priority", String(2)),
+    Column("priority_reason", Text),
+)
 QUALITY_REJECTS = Table(
     "quality_rejects", AUDIT_METADATA,
     Column("reject_id", Integer, primary_key=True, autoincrement=True),
@@ -169,7 +180,7 @@ Index("ix_replenishment_stockout", REPLENISHMENT.c.stockout_risk, REPLENISHMENT.
 Index("ix_demand_forecasts_date_product", DEMAND_FORECASTS.c.date, DEMAND_FORECASTS.c.product_id)
 Index("ix_quality_rejects_source_table", QUALITY_REJECTS.c.source_table)
 Index("ix_inventory_economics_excess", INVENTORY_ECONOMICS.c.excess_stock_value)
-Index("ix_inventory_economics_exposure", INVENTORY_ECONOMICS.c.stockout_exposure_value)
+Index("ix_inventory_economics_exposure", INVENTORY_ECONOMICS.c.stockout_exposure_value)\nIndex("ix_inventory_priority_level", INVENTORY_PRIORITY.c.priority)
 
 
 def upgrade_schema(database_url: str) -> None:
@@ -584,7 +595,7 @@ def read_table(engine: Engine, table: str) -> pd.DataFrame:
     allowed = {
         "sales", "inventory", "products", "warehouses", "abc_xyz",
         "replenishment", "demand_forecasts", "forecast_evaluation",
-        "quality_rejects", "inventory_economics", "etl_runs", "source_batches", "source_batch_files", "source_checkpoints",
+        "quality_rejects", "inventory_economics", "inventory_priority", "etl_runs", "source_batches", "source_batch_files", "source_checkpoints",
     }
     if table not in allowed:
         raise ValueError("Unknown table")
