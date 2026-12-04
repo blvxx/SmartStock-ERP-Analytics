@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from smartstock.data_quality import validate_sales
 from smartstock.demo_data import generate_demo_data
@@ -71,11 +72,31 @@ def test_repeated_etl_run_updates_source_rows_without_duplicating(tmp_path: Path
         refreshed_sales = read_table(engine, "sales")
         assert len(refreshed_sales) == len(initial_sales)
         assert second["accepted_rows"] == first["accepted_rows"]
+        runs = read_table(engine, "etl_runs").sort_values("started_at")
+        assert len(runs) == 2
+        assert set(runs["status"]) == {"success"}
+        assert runs.iloc[-1]["source_manifest"][0]["sha256"]
         updated = refreshed_sales[
             refreshed_sales["source_document_id"].eq(source_key["source_document_id"])
             & refreshed_sales["source_line_number"].eq(source_key["source_line_number"])
         ]
         assert len(updated) == 1
         assert updated.iloc[0]["revenue"] == source_key["revenue"] + 1
+    finally:
+        engine.dispose()
+
+
+
+def test_failed_etl_run_is_audited(tmp_path: Path):
+    database_url = f"sqlite:///{tmp_path / 'failed-etl.db'}"
+    with pytest.raises(FileNotFoundError):
+        run_etl(tmp_path / "missing", database_url)
+    engine = get_engine(database_url)
+    try:
+        runs = read_table(engine, "etl_runs")
+        assert len(runs) == 1
+        assert runs.iloc[0]["status"] == "failed"
+        assert "Missing input files" in runs.iloc[0]["error_message"]
+        assert runs.iloc[0]["finished_at"] is not None
     finally:
         engine.dispose()
