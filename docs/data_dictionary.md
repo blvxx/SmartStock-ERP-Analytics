@@ -118,3 +118,19 @@ Multiple active suppliers may be supplied for one product. The planner selects t
 | status | string | OPEN, PARTIAL, CLOSED or CANCELLED |
 
 Only OPEN/PARTIAL outstanding quantities due no later than the new supplier's planned arrival date reduce the procurement requirement. Both files are optional; without supplier terms the planner explicitly marks lines as MISSING_TERMS and does not invent a supplier or price.
+
+
+## Conformed Power BI star schema
+
+Migration `20261205_0010` adds a reporting layer without changing operational table grains:
+
+- `vw_dim_date`: ISO date key plus year, quarter, month, day and year-month attributes for dates currently observed in the facts.
+- `vw_star_fact_sales`: source document line grain.
+- `vw_star_fact_inventory`: product/warehouse/snapshot grain.
+- `vw_star_fact_replenishment`: product/warehouse/planning snapshot grain.
+- `vw_star_fact_forecast`: product/forecast-date grain.
+- `vw_star_fact_procurement`: product/warehouse/procurement snapshot grain.
+
+The product and warehouse dimensions reuse `vw_dim_product` and `vw_dim_warehouse` from migration `20261204_0007`. All facts expose natural dimension keys and do not join dimensions into their rows. Use one-to-many, single-direction dimension-to-fact relationships in Power BI. Never join fact tables directly: aggregate measures independently to avoid row multiplication.
+
+The date view contains observed dates rather than a continuous calendar. Create a continuous date table in Power BI or Power Query when visuals need dates with no activity. Product and warehouse attributes are current-state values; this model does not implement slowly changing dimensions. See [power_bi_star_schema.md](power_bi_star_schema.md) for detailed relationships and starter DAX measures.
