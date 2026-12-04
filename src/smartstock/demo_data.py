@@ -63,8 +63,40 @@ def generate_demo_data(output_dir: Path, seed: int = 42, months: int = 12) -> di
                     "unit_cost": float(p.unit_cost),
                 })
     inventory = pd.DataFrame(inventory_rows)
+
+    supplier_terms = pd.DataFrame({
+        "supplier_id": [f"S{(i % 3) + 1:02d}" for i in range(len(products))],
+        "product_id": products["product_id"],
+        "min_order_qty": [4 + (i % 3) * 2 for i in range(len(products))],
+        "pack_multiple": [2 + (i % 2) * 3 for i in range(len(products))],
+        "unit_cost": products["unit_cost"],
+        "lead_time_days": products["lead_time_days"],
+        "active": True,
+    })
+    po_rows = []
+    for i, product in products.iloc[::4].reset_index(drop=True).iterrows():
+        warehouse = str(warehouses.iloc[i % len(warehouses)]["warehouse_id"])
+        ordered = int(rng.integers(8, 30))
+        received = int(rng.integers(0, ordered + 1))
+        po_rows.append({
+            "purchase_order_id": f"PO-DEMO-{i + 1:03d}",
+            "line_number": 1,
+            "supplier_id": supplier_terms.iloc[product.name]["supplier_id"],
+            "product_id": product["product_id"],
+            "warehouse_id": warehouse,
+            "ordered_qty": ordered,
+            "received_qty": received,
+            "expected_receipt_date": (pd.Timestamp.today().normalize() + pd.Timedelta(days=int(rng.integers(2, 12)))).date().isoformat(),
+            "status": "PARTIAL" if received else "OPEN",
+        })
+    open_purchase_orders = pd.DataFrame(po_rows, columns=[
+        "purchase_order_id", "line_number", "supplier_id", "product_id", "warehouse_id",
+        "ordered_qty", "received_qty", "expected_receipt_date", "status",
+    ])
     products.to_csv(output_dir / "products.csv", index=False)
     warehouses.to_csv(output_dir / "warehouses.csv", index=False)
     sales.to_csv(output_dir / "sales.csv", index=False)
     inventory.to_csv(output_dir / "inventory.csv", index=False)
-    return {"products": products, "warehouses": warehouses, "sales": sales, "inventory": inventory}
+    supplier_terms.to_csv(output_dir / "supplier_terms.csv", index=False)
+    open_purchase_orders.to_csv(output_dir / "open_purchase_orders.csv", index=False)
+    return {"products": products, "warehouses": warehouses, "sales": sales, "inventory": inventory, "supplier_terms": supplier_terms, "open_purchase_orders": open_purchase_orders}
