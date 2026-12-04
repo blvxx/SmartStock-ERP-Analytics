@@ -74,6 +74,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - Inventory economics mart: stock working capital at cost, days of cover, excess stock above a 30-day demand target, shortage value, annualized holding-cost estimate and seven-day gross-margin exposure proxy.
 - SKU-level priority mart: independent ABC classes by revenue and gross profit, XYZ demand variability and inventory exposure combined into transparent P1–P4 planner review queues.
 - Reorder point and suggested replenishment quantity using configurable lead time and service-level z-score.
+- Procurement planning mart: supplier selection by unit cost/lead time, open-order inbound deduction, MOQ and pack-multiple rounding, P1–P4 budget allocation, and explicit budget/missing-terms blocks.
 - Demand forecasting baselines: last observation, 7-day moving average, 7-day seasonal naive, Croston and Syntetos-Boylan Approximation (SBA) for intermittent demand.
 - Expanding-window time-series backtesting with MAE, RMSE and WAPE; forecasts are selected per product by lowest validation WAPE.
 - 14-day daily forecast and model comparison in Streamlit.
@@ -84,7 +85,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - 1C query templates for sales, returns, products and warehouses, plus a detailed exchange contract and SKD guide.
 - Pytest tests, SQLite/PostgreSQL integration coverage and GitHub Actions CI.
 
-The dashboard supports date and warehouse filters for sales KPIs and replenishment risk. The SKU priority queue is aggregated across warehouses and filtered to products present in the selected warehouse. Forecasts are currently product-level across all warehouses. The ETL history shows batch IDs and whether an exact source replay was detected. When supplied, the source name and normalized watermark are recorded in ETL history; the source_checkpoints table exposes the latest successful cursor per source.
+The dashboard supports date and warehouse filters for sales KPIs and replenishment risk. The procurement panel accepts a planning budget and recalculates the compliant purchase proposal without transmitting orders. The SKU priority queue is aggregated across warehouses and filtered to products present in the selected warehouse. Forecasts are currently product-level across all warehouses. The ETL history shows batch IDs and whether an exact source replay was detected. When supplied, the source name and normalized watermark are recorded in ETL history; the source_checkpoints table exposes the latest successful cursor per source.
 
 ## Forecasting methodology
 
@@ -128,6 +129,8 @@ Run `python -m smartstock.cli migrate` to apply Alembic migrations. Alembic vers
 
 ## 1C integration boundary
 
+Optional `supplier_terms.csv` and `open_purchase_orders.csv` extend the four required ERP extracts with procurement conditions and open inbound orders. See `docs/procurement_planning.md` for the data contract. The demo generator creates fictional examples.
+
 The `1c/queries` folder contains BSL query examples for sales and stock balances. The exact document/register names and fields depend on the 1C configuration (УТ, УНФ, ERP, custom configuration). Validate metadata in the Configurator/Query Console. The demo runs without an installed 1C instance by using the synthetic CSV contract documented in `docs/data_dictionary.md`.
 
 ## Data privacy
@@ -145,6 +148,7 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 5. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
 5. Add contract tests and reconciliation against a real 1C configuration.
 6. Build a Power BI star-schema model and report on top of the semantic views; the database-side view contract is now available.
+7. Extend procurement with freight, tax, supplier capacity, credit limits, shelf life and multi-supplier split sourcing; reconcile the model with actual purchasing documents.
 
 ## Disclaimer
 
