@@ -123,7 +123,8 @@ def run_etl(
         sales = add_sales_metrics(sales)
         abc_xyz = build_abc_xyz(sales) if not sales.empty else pd.DataFrame(columns=["product_id", "abc_xyz"])
         replenishment = build_replenishment(inventory, sales, products)
-        inventory_economics = build_inventory_economics(inventory, sales, products)\n        inventory_priority = build_inventory_priority(sales, inventory_economics)
+        inventory_economics = build_inventory_economics(inventory, sales, products)
+        inventory_priority = build_inventory_priority(sales, inventory_economics)
         forecasts, forecast_evaluation = run_forecasting(sales)
 
         load_frames(engine, {
@@ -133,7 +134,8 @@ def run_etl(
             "inventory": inventory,
             "abc_xyz": abc_xyz,
             "replenishment": replenishment,
-            "inventory_economics": inventory_economics,\n            "inventory_priority": inventory_priority,
+            "inventory_economics": inventory_economics,
+            "inventory_priority": inventory_priority,
             "demand_forecasts": forecasts,
             "forecast_evaluation": forecast_evaluation,
             "quality_rejects": rejects,
