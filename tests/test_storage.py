@@ -33,3 +33,48 @@ def test_postgresql_storage_roundtrip():
     if not database_url:
         pytest.skip("PostgreSQL integration URL is not configured")
     _roundtrip(database_url)
+
+
+def test_source_upsert_is_idempotent_and_updates_existing_row():
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        first = pd.DataFrame([
+            {"source_document_id": "DOC-1", "source_line_number": 1, "product_id": "P1", "quantity": 2},
+            {"source_document_id": "DOC-1", "source_line_number": 2, "product_id": "P2", "quantity": 1},
+        ])
+        changed = pd.DataFrame([
+            {"source_document_id": "DOC-1", "source_line_number": 1, "product_id": "P1", "quantity": 5},
+        ])
+        load_frames(engine, {"sales": first})
+        load_frames(engine, {"sales": first})
+        load_frames(engine, {"sales": changed})
+        result = read_table(engine, "sales").sort_values("source_line_number")
+        assert len(result) == 2
+        assert result["quantity"].tolist() == [5, 1]
+    finally:
+        engine.dispose()
+
+
+def test_inventory_upsert_uses_snapshot_business_key():
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        snapshot = pd.DataFrame([
+            {"snapshot_date": "2026-01-01", "product_id": "P1", "warehouse_id": "W1", "stock_quantity": 10},
+        ])
+        changed = snapshot.assign(stock_quantity=7)
+        load_frames(engine, {"inventory": snapshot})
+        load_frames(engine, {"inventory": changed})
+        result = read_table(engine, "inventory")
+        assert len(result) == 1
+        assert result.loc[0, "stock_quantity"] == 7
+    finally:
+        engine.dispose()
+
+
+def test_upsert_rejects_missing_business_key():
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        with pytest.raises(ValueError, match="missing upsert key"):
+            load_frames(engine, {"sales": pd.DataFrame({"product_id": ["P1"]})})
+    finally:
+        engine.dispose()
