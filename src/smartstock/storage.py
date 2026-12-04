@@ -62,6 +62,16 @@ ETL_RUNS = Table(
     Column("error_message", Text),
     Column("source_batch_id", String(36)),
     Column("duplicate_delivery", Integer, nullable=False, default=0),
+    Column("source_name", String(128)),
+    Column("source_watermark", String(64)),
+)
+SOURCE_CHECKPOINTS = Table(
+    "source_checkpoints", AUDIT_METADATA,
+    Column("source_name", String(128), primary_key=True),
+    Column("watermark_value", String(64), nullable=False),
+    Column("batch_id", String(36), ForeignKey("source_batches.batch_id"), nullable=False),
+    Column("etl_run_id", String(36), ForeignKey("etl_runs.run_id"), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
 )
 
 
@@ -347,6 +357,8 @@ def start_etl_run(
     source_manifest: list[dict[str, Any]],
     source_batch_id: str | None = None,
     duplicate_delivery: bool = False,
+    source_name: str | None = None,
+    source_watermark: str | None = None,
 ) -> str:
     run_id = str(uuid.uuid4())
     with engine.begin() as conn:
@@ -358,8 +370,81 @@ def start_etl_run(
             source_manifest=source_manifest,
             source_batch_id=source_batch_id,
             duplicate_delivery=int(duplicate_delivery),
+            source_name=source_name,
+            source_watermark=source_watermark,
         ))
     return run_id
+
+
+def normalize_watermark(value: str | datetime) -> str:
+    """Normalize an ISO-8601 cursor to a sortable UTC representation."""
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("watermark must be an ISO-8601 datetime with timezone") from exc
+    else:
+        raise ValueError("watermark must be an ISO-8601 datetime with timezone")
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("watermark must include an explicit timezone")
+    return parsed.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def get_source_checkpoint(engine: Engine, source_name: str) -> dict[str, Any] | None:
+    name = source_name.strip()
+    if not name or len(name) > 128:
+        raise ValueError("source_name must contain 1-128 non-whitespace characters")
+    with engine.connect() as conn:
+        row = conn.execute(
+            select(SOURCE_CHECKPOINTS).where(SOURCE_CHECKPOINTS.c.source_name == name)
+        ).mappings().one_or_none()
+    return dict(row) if row is not None else None
+
+
+def advance_source_checkpoint(
+    engine: Engine,
+    source_name: str,
+    watermark: str | datetime,
+    batch_id: str,
+    etl_run_id: str,
+) -> dict[str, Any]:
+    """Advance a source cursor monotonically; older/equal deliveries never move it back."""
+    name = source_name.strip()
+    if not name or len(name) > 128:
+        raise ValueError("source_name must contain 1-128 non-whitespace characters")
+    normalized = normalize_watermark(watermark)
+    dialect = engine.dialect.name
+    insert_fn = sqlite_insert if dialect == "sqlite" else pg_insert if dialect == "postgresql" else None
+    if insert_fn is None:
+        raise ValueError(f"Source checkpoints are not configured for dialect: {dialect}")
+    now = datetime.now(timezone.utc)
+    statement = insert_fn(SOURCE_CHECKPOINTS).values(
+        source_name=name, watermark_value=normalized, batch_id=batch_id,
+        etl_run_id=etl_run_id, updated_at=now,
+    ).on_conflict_do_update(
+        index_elements=[SOURCE_CHECKPOINTS.c.source_name],
+        set_={
+            "watermark_value": normalized, "batch_id": batch_id,
+            "etl_run_id": etl_run_id, "updated_at": now,
+        },
+        where=SOURCE_CHECKPOINTS.c.watermark_value < normalized,
+    ).returning(SOURCE_CHECKPOINTS.c.watermark_value)
+    with engine.begin() as conn:
+        changed = conn.execute(statement).scalar_one_or_none()
+        current = conn.execute(
+            select(SOURCE_CHECKPOINTS).where(SOURCE_CHECKPOINTS.c.source_name == name)
+        ).mappings().one()
+    if current["watermark_value"] > normalized:
+        raise ValueError(
+            f"Watermark regression for {name}: current={current['watermark_value']}, requested={normalized}"
+        )
+    return {
+        "source_name": name, "watermark": current["watermark_value"],
+        "batch_id": current["batch_id"], "etl_run_id": current["etl_run_id"],
+        "advanced": changed is not None,
+    }
 
 
 def finish_etl_run(
@@ -484,7 +569,7 @@ def read_table(engine: Engine, table: str) -> pd.DataFrame:
     allowed = {
         "sales", "inventory", "products", "warehouses", "abc_xyz",
         "replenishment", "demand_forecasts", "forecast_evaluation",
-        "quality_rejects", "etl_runs", "source_batches", "source_batch_files",
+        "quality_rejects", "etl_runs", "source_batches", "source_batch_files", "source_checkpoints",
     }
     if table not in allowed:
         raise ValueError("Unknown table")
