@@ -130,7 +130,11 @@ def test_forecast_vintages_are_immutable_and_gain_actuals_later(tmp_path: Path):
                 FROM vw_forecast_vintage_vs_actual
                 WHERE etl_run_id=:run_id AND product_id=:product_id
                   AND forecast_date=:forecast_date
-            """), dict(vintage)).mappings().one()
+            """), {
+                "run_id": vintage["etl_run_id"],
+                "product_id": vintage["product_id"],
+                "forecast_date": vintage["forecast_date"],
+            }).mappings().one()
             assert future_row["actual_quantity"] is None
             assert future_row["absolute_error"] is None
 
