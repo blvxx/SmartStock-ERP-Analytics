@@ -68,7 +68,7 @@ def test_inventory_upsert_uses_snapshot_business_key():
     try:
         INVENTORY.create(engine, checkfirst=True)
         snapshot = pd.DataFrame([
-            {"snapshot_date": "2026-01-01", "product_id": "P1", "warehouse_id": "W1", "stock_quantity": 10},
+            {"snapshot_date": pd.Timestamp("2026-01-01").date(), "product_id": "P1", "warehouse_id": "W1", "stock_quantity": 10},
         ])
         changed = snapshot.assign(stock_quantity=7)
         load_frames(engine, {"inventory": snapshot})
@@ -86,7 +86,7 @@ def test_source_upsert_is_idempotent_in_postgresql_too():
         pytest.skip("PostgreSQL integration URL is not configured")
     engine = get_engine(database_url)
     try:
-        AUDIT_METADATA.create_all(engine)
+        SALES.create(engine, checkfirst=True)
         first = pd.DataFrame([
             {"source_document_id": "PG-DOC-1", "source_line_number": 1, "product_id": "P1", "quantity": 2},
             {"source_document_id": "PG-DOC-1", "source_line_number": 2, "product_id": "P2", "quantity": 1},
