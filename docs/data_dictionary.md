@@ -42,7 +42,7 @@ All identifiers and values are synthetic. CSV files are the portable integration
 - `forecast_evaluation`: rolling holdout metrics (MAE, RMSE, WAPE).
 - `quality_rejects`: source rows rejected with explicit reason codes.
 
-Derived tables are rebuilt during each ETL load; they should not be treated as manually maintained source data.
+Derived tables are transactionally refreshed during each ETL load; their Alembic-managed DDL and indexes remain intact. They should not be treated as manually maintained source data.
 
 ## Source validation and reject reporting
 
@@ -50,7 +50,7 @@ All four source files are validated before analytical calculations. Duplicate pr
 
 ## ETL audit table
 
-`etl_runs` stores a unique run ID, status, UTC start/end timestamps, source file manifest (name, byte size and SHA-256), accepted/rejected row counts, product count, replenishment/forecast row counts and a bounded error message. It records failed runs as well as successful runs; source file contents are not copied into the audit table.
+`etl_runs` stores a unique run ID, status, UTC start/end timestamps, source batch ID, replay flag, source file manifest (name, byte size and SHA-256), accepted/rejected row counts, product count, replenishment/forecast row counts and a bounded error message. It records failed runs as well as successful runs. Exact source bytes are archived separately in `source_batch_files`, keyed by batch ID and filename.
 
 ## Privacy
 
