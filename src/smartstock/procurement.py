@@ -3,6 +3,8 @@ from __future__ import annotations
 import math
 import pandas as pd
 
+from .inventory import replenishment_recommendation
+
 PROCUREMENT_COLUMNS = [
     'product_id', 'warehouse_id', 'product_name', 'supplier_id', 'priority',
     'snapshot_date', 'current_stock', 'suggested_order_qty', 'inbound_qty',
@@ -29,7 +31,7 @@ def build_procurement_plan(
     replenishment recommendation's planned supplier lead-time arrival date.
     The result is a proposal; it never creates or sends a purchase order.
     """
-    required_replenishment = {'product_id', 'warehouse_id', 'current_stock', 'snapshot_date', 'suggested_order_qty', 'lead_time_days'}
+    required_replenishment = {'product_id', 'warehouse_id', 'current_stock', 'snapshot_date', 'suggested_order_qty', 'lead_time_days', 'avg_daily_demand', 'daily_demand_std'}
     missing = required_replenishment - set(replenishment.columns)
     if missing:
         raise ValueError(f'Missing replenishment columns: {sorted(missing)}')
@@ -105,7 +107,12 @@ def build_procurement_plan(
                 & orders['expected_receipt_date'].le(due_by)
             ]
             inbound = float(matching['outstanding_qty'].sum())
-        gross_need = max(0.0, float(row.suggested_order_qty) - inbound)
+        supplier_recommendation = replenishment_recommendation(
+            float(row.current_stock), float(row.avg_daily_demand), supplier_lead,
+            float(row.daily_demand_std), target_cover_days=14, z_score=1.65,
+        )
+        supplier_suggested_qty = int(supplier_recommendation['suggested_order_qty'])
+        gross_need = max(0.0, float(supplier_suggested_qty) - inbound)
         if not term_exists:
             supplier_id, minimum, pack, cost = None, 0.0, 1.0, 0.0
             quantity, value, status = 0, 0.0, 'MISSING_TERMS'
@@ -127,7 +134,7 @@ def build_procurement_plan(
             'product_name': getattr(row, 'product_name', None), 'supplier_id': supplier_id,
             'priority': row.priority, 'snapshot_date': row.snapshot_date,
             'current_stock': float(row.current_stock),
-            'suggested_order_qty': int(math.ceil(max(0, float(row.suggested_order_qty)))),
+            'suggested_order_qty': supplier_suggested_qty,
             'inbound_qty': inbound, 'net_requirement': gross_need,
             'min_order_qty': minimum, 'pack_multiple': int(pack), 'unit_cost': cost,
             'lead_time_days': supplier_lead, 'order_qty': quantity, 'order_value': value,
