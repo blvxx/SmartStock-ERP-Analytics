@@ -180,7 +180,8 @@ Index("ix_replenishment_stockout", REPLENISHMENT.c.stockout_risk, REPLENISHMENT.
 Index("ix_demand_forecasts_date_product", DEMAND_FORECASTS.c.date, DEMAND_FORECASTS.c.product_id)
 Index("ix_quality_rejects_source_table", QUALITY_REJECTS.c.source_table)
 Index("ix_inventory_economics_excess", INVENTORY_ECONOMICS.c.excess_stock_value)
-Index("ix_inventory_economics_exposure", INVENTORY_ECONOMICS.c.stockout_exposure_value)\nIndex("ix_inventory_priority_level", INVENTORY_PRIORITY.c.priority)
+Index("ix_inventory_economics_exposure", INVENTORY_ECONOMICS.c.stockout_exposure_value)
+Index("ix_inventory_priority_level", INVENTORY_PRIORITY.c.priority)
 
 
 def upgrade_schema(database_url: str) -> None:
