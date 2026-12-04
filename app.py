@@ -101,3 +101,18 @@ st.subheader("Качество данных")
 rejects=read_table(engine,"quality_rejects")
 st.metric("Отклоненные строки",len(rejects))
 if not rejects.empty: st.dataframe(rejects,use_container_width=True,hide_index=True)
+
+st.divider()
+st.header("История ETL-запусков")
+runs=read_table(engine,"etl_runs")
+if runs.empty:
+    st.info("История запусков пока пуста.")
+else:
+    runs["started_at"]=pd.to_datetime(runs["started_at"],errors="coerce")
+    runs=runs.sort_values("started_at",ascending=False).head(10)
+    st.dataframe(
+        runs[["run_id","status","started_at","finished_at","source_rows","accepted_rows","rejected_rows","forecast_rows","error_message"]],
+        use_container_width=True,
+        hide_index=True,
+    )
+    st.caption("Хеши SHA-256 исходных CSV сохраняются в манифесте каждого запуска для идентификации входной поставки.")
