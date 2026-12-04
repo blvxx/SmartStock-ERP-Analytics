@@ -12,8 +12,31 @@ branch_labels = None
 depends_on = None
 
 
+def _create_preserving_legacy(name: str, *columns) -> None:
+    """Replace pandas-created legacy tables while retaining their rows as a backup."""
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if not inspector.has_table(name):
+        op.create_table(name, *columns)
+        return
+
+    legacy_name = f"_legacy_0004_{name}"
+    if inspector.has_table(legacy_name):
+        raise RuntimeError(f"Refusing to overwrite existing migration backup: {legacy_name}")
+    old_columns = {column["name"] for column in inspector.get_columns(name)}
+    op.rename_table(name, legacy_name)
+    op.create_table(name, *columns)
+    new_columns = {column.name for column in columns if isinstance(column, sa.Column)}
+    shared = sorted(old_columns & new_columns)
+    if shared:
+        quoted = ", ".join(f'"{column}"' for column in shared)
+        op.execute(sa.text(
+            f'INSERT INTO "{name}" ({quoted}) SELECT {quoted} FROM "{legacy_name}"'
+        ))
+
+
 def upgrade() -> None:
-    op.create_table(
+    _create_preserving_legacy(
         "products",
         sa.Column("product_id", sa.String(128), primary_key=True),
         sa.Column("product_name", sa.String(255)),
@@ -22,12 +45,12 @@ def upgrade() -> None:
         sa.Column("unit_cost", sa.Float()),
         sa.Column("lead_time_days", sa.Integer()),
     )
-    op.create_table(
+    _create_preserving_legacy(
         "warehouses",
         sa.Column("warehouse_id", sa.String(128), primary_key=True),
         sa.Column("warehouse_name", sa.String(255)),
     )
-    op.create_table(
+    _create_preserving_legacy(
         "sales",
         sa.Column("source_document_id", sa.String(255), primary_key=True),
         sa.Column("source_line_number", sa.Integer(), primary_key=True),
@@ -42,7 +65,7 @@ def upgrade() -> None:
         sa.Column("gross_margin", sa.Float()),
         sa.Column("month", sa.String(7)),
     )
-    op.create_table(
+    _create_preserving_legacy(
         "inventory",
         sa.Column("snapshot_date", sa.Date(), primary_key=True),
         sa.Column("product_id", sa.String(128), primary_key=True),
@@ -50,7 +73,7 @@ def upgrade() -> None:
         sa.Column("stock_quantity", sa.Float()),
         sa.Column("unit_cost", sa.Float()),
     )
-    op.create_table(
+    _create_preserving_legacy(
         "abc_xyz",
         sa.Column("product_id", sa.String(128), primary_key=True),
         sa.Column("revenue_net", sa.Float()),
@@ -62,7 +85,7 @@ def upgrade() -> None:
         sa.Column("xyz_class", sa.String(1)),
         sa.Column("abc_xyz", sa.String(3)),
     )
-    op.create_table(
+    _create_preserving_legacy(
         "replenishment",
         sa.Column("product_id", sa.String(128), primary_key=True),
         sa.Column("warehouse_id", sa.String(128), primary_key=True),
@@ -79,7 +102,7 @@ def upgrade() -> None:
         sa.Column("suggested_order_qty", sa.Integer()),
         sa.Column("stock_status", sa.String(32)),
     )
-    op.create_table(
+    _create_preserving_legacy(
         "demand_forecasts",
         sa.Column("product_id", sa.String(128), primary_key=True),
         sa.Column("date", sa.Date(), primary_key=True),
@@ -87,7 +110,7 @@ def upgrade() -> None:
         sa.Column("model", sa.String(64)),
         sa.Column("validation_wape", sa.Float()),
     )
-    op.create_table(
+    _create_preserving_legacy(
         "forecast_evaluation",
         sa.Column("product_id", sa.String(128), primary_key=True),
         sa.Column("model", sa.String(64), primary_key=True),
@@ -96,7 +119,7 @@ def upgrade() -> None:
         sa.Column("rmse", sa.Float()),
         sa.Column("wape", sa.Float()),
     )
-    op.create_table(
+    _create_preserving_legacy(
         "quality_rejects",
         sa.Column("reject_id", sa.Integer(), primary_key=True, autoincrement=True),
         sa.Column("source_table", sa.String(32)),
