@@ -174,7 +174,7 @@ def test_etl_audit_flags_exact_source_replay(tmp_path: Path):
     assert first["duplicate_delivery"] is False
     assert second["duplicate_delivery"] is True
     assert first["source_batch_id"] == second["source_batch_id"]
-    assert first["archived_source_files"] == 4
+    assert first["archived_source_files"] == 6
     assert second["archived_source_files"] == 0
 
     engine = get_engine(database_url)
