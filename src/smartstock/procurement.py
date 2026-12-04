@@ -82,12 +82,12 @@ def build_procurement_plan(
         base['stockout_exposure_value'] = 0.0
     base['priority'] = base['priority'].fillna('P4')
     base['stockout_exposure_value'] = pd.to_numeric(base['stockout_exposure_value'], errors='coerce').fillna(0)
-    base = base.merge(terms.drop(columns=['active'], errors='ignore'), on='product_id', how='left')
+    base = base.merge(terms.drop(columns=['active'], errors='ignore').rename(columns={'lead_time_days': 'supplier_lead_time_days'}), on='product_id', how='left')
 
     rows = []
     for row in base.itertuples(index=False):
         term_exists = pd.notna(row.supplier_id)
-        supplier_lead = float(row.lead_time_days_y) if hasattr(row, 'lead_time_days_y') and pd.notna(row.lead_time_days_y) else float(row.lead_time_days)
+        supplier_lead = float(row.supplier_lead_time_days) if pd.notna(row.supplier_lead_time_days) else float(row.lead_time_days)
         if not math.isfinite(supplier_lead) or supplier_lead < 0:
             raise ValueError('Lead time must be finite and non-negative')
         inbound = 0.0
