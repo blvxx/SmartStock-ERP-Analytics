@@ -98,7 +98,10 @@ def register_source_batch(engine: Engine, source_manifest: list[dict[str, Any]])
             last_seen_at=now,
             delivery_count=1,
         ).on_conflict_do_nothing(index_elements=[SOURCE_BATCHES.c.manifest_sha256])
-        inserted = conn.execute(statement).rowcount == 1
+        inserted_id = conn.execute(
+            statement.returning(SOURCE_BATCHES.c.batch_id)
+        ).scalar_one_or_none()
+        inserted = inserted_id is not None
         if not inserted:
             conn.execute(
                 update(SOURCE_BATCHES)
