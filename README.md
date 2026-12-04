@@ -73,7 +73,7 @@ By default, the project stores data in a local SQLite database at `data/smartsto
 - Inventory snapshots, average inventory, turnover and days inventory outstanding (DIO).
 - Inventory economics mart: stock working capital at cost, days of cover, excess stock above a 30-day demand target, shortage value, annualized holding-cost estimate and seven-day gross-margin exposure proxy.
 - Reorder point and suggested replenishment quantity using configurable lead time and service-level z-score.
-- Demand forecasting baselines: last observation, 7-day moving average and 7-day seasonal naive.
+- Demand forecasting baselines: last observation, 7-day moving average, 7-day seasonal naive, Croston and Syntetos-Boylan Approximation (SBA) for intermittent demand.
 - Expanding-window time-series backtesting with MAE, RMSE and WAPE; forecasts are selected per product by lowest validation WAPE.
 - 14-day daily forecast and model comparison in Streamlit.
 - SQLite by default; PostgreSQL via `DATABASE_URL`, with SQLite/PostgreSQL upsert, audit, migration and full ETL smoke tests in GitHub Actions.
@@ -91,11 +91,13 @@ Demand is aggregated to a dense daily product series. Calendar gaps are filled w
 - **Naive**: repeat the last observed daily demand.
 - **Moving average**: repeat the mean of the last seven days.
 - **Seasonal naive**: repeat the previous seven-day pattern.
+- **Croston**: smooth non-zero demand sizes and the intervals between non-zero events; use for intermittent demand.
+- **SBA**: Croston rate with the standard `(1 - alpha/2)` bias adjustment.
 - **MAE**: mean absolute error in units.
 - **RMSE**: root mean squared error in units; penalizes larger misses.
 - **WAPE**: total absolute error divided by total actual demand. It is undefined when the holdout contains no demand.
 
-The lowest-WAPE baseline is selected independently per product. This is a transparent baseline, not a sophisticated seasonal or causal forecasting model. Forecast quality depends on history length and demand pattern; no future data is used during validation.
+The lowest-WAPE model is selected independently per product, with Croston/SBA considered alongside dense-series baselines. This is a transparent baseline set, not a sophisticated seasonal or causal forecasting model. Intermittent-demand methods are most useful for sparse series and still require enough non-zero observations for meaningful validation. Forecast quality depends on history length and demand pattern; no future data is used during validation.
 
 ## Main calculations
 
@@ -120,7 +122,7 @@ Create a database, then set for example:
 DATABASE_URL=postgresql+psycopg://smartstock:change_me@localhost:5432/smartstock
 ```
 
-Run `python -m smartstock.cli migrate` to apply Alembic migrations. The versioned migrations currently manage the ETL audit and source-batch registry. Analytical source and mart tables are still provisioned/loaded by the ETL layer and will be brought under migrations in a later schema-hardening pass. For a managed deployment, use a dedicated least-privilege database role, secrets management and backups. Never commit credentials.
+Run `python -m smartstock.cli migrate` to apply Alembic migrations. Alembic versions the ETL audit, source batch archive, typed source entities, analytical marts, source checkpoints and inventory economics mart. For a managed deployment, use a dedicated least-privilege database role, secrets management and backups. Never commit credentials.
 
 ## 1C integration boundary
 
