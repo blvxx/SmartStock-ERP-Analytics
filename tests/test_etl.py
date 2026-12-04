@@ -189,3 +189,45 @@ def test_etl_audit_flags_exact_source_replay(tmp_path: Path):
         assert batches.iloc[0]["delivery_count"] == 2
     finally:
         engine.dispose()
+
+
+
+def test_etl_persists_supplier_inputs_and_procurement_proposal(tmp_path: Path):
+    data_dir = tmp_path / "procurement-inputs"
+    database_url = f"sqlite:///{tmp_path / 'procurement.db'}"
+    generate_demo_data(data_dir, seed=31, months=3)
+    metrics = run_etl(data_dir, database_url)
+    engine = get_engine(database_url)
+    try:
+        terms = read_table(engine, "supplier_terms")
+        orders = read_table(engine, "open_purchase_orders")
+        plan = read_table(engine, "procurement_plan")
+        assert len(terms) == 30
+        assert len(orders) > 0
+        assert len(plan) == metrics["procurement_rows"]
+        assert set(plan["budget_status"]).issubset({
+            "PROPOSED", "COVERED_BY_STOCK_OR_INBOUND", "MISSING_TERMS"
+        })
+        assert metrics["supplier_terms_rows"] == len(terms)
+        assert metrics["open_purchase_order_lines"] == len(orders)
+    finally:
+        engine.dispose()
+
+
+def test_etl_supports_legacy_sources_without_optional_procurement_files(tmp_path: Path):
+    data_dir = tmp_path / "legacy-inputs"
+    database_url = f"sqlite:///{tmp_path / 'legacy-procurement.db'}"
+    generate_demo_data(data_dir, seed=32, months=3)
+    (data_dir / "supplier_terms.csv").unlink()
+    (data_dir / "open_purchase_orders.csv").unlink()
+    metrics = run_etl(data_dir, database_url)
+    engine = get_engine(database_url)
+    try:
+        assert read_table(engine, "supplier_terms").empty
+        assert read_table(engine, "open_purchase_orders").empty
+        plan = read_table(engine, "procurement_plan")
+        assert not plan.empty
+        assert set(plan["budget_status"]) == {"MISSING_TERMS"}
+        assert metrics["archived_source_files"] == 4
+    finally:
+        engine.dispose()
