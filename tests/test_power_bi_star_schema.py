@@ -52,6 +52,19 @@ def test_power_bi_star_schema_views_preserve_fact_grains(tmp_path: Path):
             """)).scalar_one()
             assert warehouse_orphans == 0
 
+            supplier_orphans = connection.execute(text("""
+                SELECT COUNT(*) FROM vw_star_fact_procurement f
+                LEFT JOIN vw_dim_supplier d ON d.supplier_id = f.supplier_id
+                WHERE f.supplier_id IS NOT NULL AND d.supplier_id IS NULL
+            """)).scalar_one()
+            assert supplier_orphans == 0
+
+            duplicate_suppliers = connection.execute(text("""
+                SELECT supplier_id, COUNT(*) AS n FROM vw_dim_supplier
+                GROUP BY supplier_id HAVING COUNT(*) > 1
+            """)).all()
+            assert duplicate_suppliers == []
+
             date_rows = connection.execute(text("""
                 SELECT date_key, calendar_year, calendar_quarter, month_number
                 FROM vw_dim_date ORDER BY date_key
