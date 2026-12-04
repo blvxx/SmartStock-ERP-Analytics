@@ -1,4 +1,5 @@
 import os
+import uuid
 
 import pandas as pd
 import pytest
@@ -127,6 +128,7 @@ def test_etl_run_audit_roundtrip_on_postgresql():
     database_url = os.getenv("SMARTSTOCK_TEST_DATABASE_URL")
     if not database_url:
         pytest.skip("PostgreSQL integration URL is not configured")
+    upgrade_schema(database_url)
     engine = get_engine(database_url)
     try:
         run_id = start_etl_run(engine, [{"file": "sales.csv", "sha256": "pg-abc123"}])
@@ -161,9 +163,10 @@ def test_source_batch_registry_detects_exact_replay_on_postgresql():
     database_url = os.getenv("SMARTSTOCK_TEST_DATABASE_URL")
     if not database_url:
         pytest.skip("PostgreSQL integration URL is not configured")
+    upgrade_schema(database_url)
     engine = get_engine(database_url)
     try:
-        manifest = [{"file": "pg-sales.csv", "size_bytes": 256, "sha256": "pg-abc"}]
+        manifest = [{"file": f"pg-sales-{uuid.uuid4()}.csv", "size_bytes": 256, "sha256": str(uuid.uuid4())}]
         first_id, first_duplicate = register_source_batch(engine, manifest)
         second_id, second_duplicate = register_source_batch(engine, manifest)
         assert first_id == second_id
