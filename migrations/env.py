@@ -3,13 +3,13 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from smartstock.storage import ETL_RUNS
+from smartstock.storage import AUDIT_METADATA
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = ETL_RUNS.metadata
+target_metadata = AUDIT_METADATA
 
 
 def run_migrations_offline() -> None:
