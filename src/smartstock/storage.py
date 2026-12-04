@@ -137,6 +137,14 @@ QUALITY_REJECTS = Table(
     Column("snapshot_date", Date), Column("stock_quantity", Float),
 )
 
+# Query paths used by dashboard filters, latest-stock views and forecast charts.
+Index("ix_sales_date_product", SALES.c.date, SALES.c.product_id)
+Index("ix_sales_warehouse_date", SALES.c.warehouse_id, SALES.c.date)
+Index("ix_inventory_product_warehouse_date", INVENTORY.c.product_id, INVENTORY.c.warehouse_id, INVENTORY.c.snapshot_date)
+Index("ix_replenishment_stockout", REPLENISHMENT.c.stockout_risk, REPLENISHMENT.c.warehouse_id)
+Index("ix_demand_forecasts_date_product", DEMAND_FORECASTS.c.date, DEMAND_FORECASTS.c.product_id)
+Index("ix_quality_rejects_source_table", QUALITY_REJECTS.c.source_table)
+
 
 def upgrade_schema(database_url: str) -> None:
     """Apply versioned operational-schema migrations before ETL starts."""
