@@ -215,6 +215,27 @@ def test_postgresql_alembic_upgrade_records_batch_schema_revision():
     finally:
         engine.dispose()
 
+
+def test_derived_refresh_preserves_versioned_schema_and_clears_stale_rows(tmp_path):
+    database_url = f"sqlite:///{tmp_path / 'derived-schema.db'}"
+    upgrade_schema(database_url)
+    engine = get_engine(database_url)
+    try:
+        inspector = inspect(engine)
+        expected_columns = {column["name"] for column in inspector.get_columns("abc_xyz")}
+        assert {"product_id", "abc_xyz", "revenue_net", "demand_cv"} <= expected_columns
+
+        load_frames(engine, {"abc_xyz": pd.DataFrame([{"product_id": "P1", "abc_xyz": "A-X"}])})
+        assert len(read_table(engine, "abc_xyz")) == 1
+
+        load_frames(engine, {"abc_xyz": pd.DataFrame(columns=["product_id", "abc_xyz"])})
+        assert len(read_table(engine, "abc_xyz")) == 0
+        assert inspector.has_table("abc_xyz")
+        assert {column["name"] for column in inspect(engine).get_columns("abc_xyz")} == expected_columns
+    finally:
+        engine.dispose()
+
+
 def test_source_batch_archive_is_immutable_and_replayable(tmp_path):
     import hashlib
     from pathlib import Path
