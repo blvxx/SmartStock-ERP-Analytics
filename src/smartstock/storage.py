@@ -135,6 +135,19 @@ FORECAST_EVALUATION = Table(
     Column("model", String(64), primary_key=True),
     Column("folds", Integer), Column("mae", Float), Column("rmse", Float), Column("wape", Float),
 )
+INVENTORY_ECONOMICS = Table(
+    "inventory_economics", AUDIT_METADATA,
+    Column("product_id", String(128), primary_key=True),
+    Column("warehouse_id", String(128), primary_key=True),
+    Column("snapshot_date", Date),
+    Column("product_name", String(255)), Column("category", String(255)),
+    Column("current_stock", Float), Column("unit_cost", Float),
+    Column("inventory_value", Float), Column("avg_daily_demand", Float),
+    Column("days_of_cover", Float), Column("target_stock_units", Float),
+    Column("excess_stock_units", Float), Column("excess_stock_value", Float),
+    Column("shortage_units", Float), Column("shortage_value", Float),
+    Column("annual_holding_cost_estimate", Float), Column("stockout_exposure_value", Float),
+)
 QUALITY_REJECTS = Table(
     "quality_rejects", AUDIT_METADATA,
     Column("reject_id", Integer, primary_key=True, autoincrement=True),
@@ -155,6 +168,8 @@ Index("ix_inventory_product_warehouse_date", INVENTORY.c.product_id, INVENTORY.c
 Index("ix_replenishment_stockout", REPLENISHMENT.c.stockout_risk, REPLENISHMENT.c.warehouse_id)
 Index("ix_demand_forecasts_date_product", DEMAND_FORECASTS.c.date, DEMAND_FORECASTS.c.product_id)
 Index("ix_quality_rejects_source_table", QUALITY_REJECTS.c.source_table)
+Index("ix_inventory_economics_excess", INVENTORY_ECONOMICS.c.excess_stock_value)
+Index("ix_inventory_economics_exposure", INVENTORY_ECONOMICS.c.stockout_exposure_value)
 
 
 def upgrade_schema(database_url: str) -> None:
@@ -569,7 +584,7 @@ def read_table(engine: Engine, table: str) -> pd.DataFrame:
     allowed = {
         "sales", "inventory", "products", "warehouses", "abc_xyz",
         "replenishment", "demand_forecasts", "forecast_evaluation",
-        "quality_rejects", "etl_runs", "source_batches", "source_batch_files", "source_checkpoints",
+        "quality_rejects", "inventory_economics", "etl_runs", "source_batches", "source_batch_files", "source_checkpoints",
     }
     if table not in allowed:
         raise ValueError("Unknown table")
