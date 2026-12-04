@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import inspect
 
 from smartstock.storage import (
-    AUDIT_METADATA, archive_source_files, finish_etl_run, get_engine, load_frames, read_source_archive_manifest, read_source_file, read_table, register_source_batch, restore_source_batch,
+    INVENTORY, PRODUCTS, SALES, archive_source_files, finish_etl_run, get_engine, load_frames, read_source_archive_manifest, read_source_file, read_table, register_source_batch, restore_source_batch,
     start_etl_run, upgrade_schema,
 )
 
@@ -15,7 +15,7 @@ from smartstock.storage import (
 def _roundtrip(database_url: str):
     engine = get_engine(database_url)
     try:
-        AUDIT_METADATA.create_all(engine)
+        PRODUCTS.create(engine, checkfirst=True)
         expected = pd.DataFrame([
             {"product_id": "TEST-1", "product_name": "Тестовый товар", "unit_cost": 125.5},
             {"product_id": "TEST-2", "product_name": "Ещё товар", "unit_cost": 80.0},
@@ -45,7 +45,7 @@ def test_postgresql_storage_roundtrip():
 def test_source_upsert_is_idempotent_and_updates_existing_row():
     engine = get_engine("sqlite:///:memory:")
     try:
-        AUDIT_METADATA.create_all(engine)
+        SALES.create(engine, checkfirst=True)
         first = pd.DataFrame([
             {"source_document_id": "DOC-1", "source_line_number": 1, "product_id": "P1", "quantity": 2},
             {"source_document_id": "DOC-1", "source_line_number": 2, "product_id": "P2", "quantity": 1},
@@ -66,7 +66,7 @@ def test_source_upsert_is_idempotent_and_updates_existing_row():
 def test_inventory_upsert_uses_snapshot_business_key():
     engine = get_engine("sqlite:///:memory:")
     try:
-        AUDIT_METADATA.create_all(engine)
+        INVENTORY.create(engine, checkfirst=True)
         snapshot = pd.DataFrame([
             {"snapshot_date": "2026-01-01", "product_id": "P1", "warehouse_id": "W1", "stock_quantity": 10},
         ])
