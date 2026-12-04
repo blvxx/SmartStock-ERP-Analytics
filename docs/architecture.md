@@ -16,12 +16,12 @@
 
 ## Transaction boundary
 
-Each call to `load_frames` runs in one database transaction. A failure during an upsert or derived-table rebuild rolls back that load batch. The current pipeline reads complete CSV extracts and rebuilds derived marts; it is not yet a streaming or watermark-based incremental extractor. Source delivery registration is committed separately so the arrival of a failed batch remains auditable.
+Each call to `load_frames` runs in one database transaction. A failure during an upsert or derived-table rebuild rolls back that load batch. The current pipeline reads complete CSV extracts and rebuilds derived marts. An optional source watermark records the upper cursor represented by the delivered extract, but does not yet cause the project to query 1C or filter rows incrementally. A production adapter should capture a stable upper bound, request changes from the previous watermark minus an overlap window through that bound, include late-arriving records, and advance only after reconciliation. Source delivery registration is committed separately so the arrival of a failed batch remains auditable. The load and checkpoint commits are separate: a crash between them can cause a harmless replay, never a skipped cursor range.
 
 ## Production gaps
 
 - Add schema drift checks and operational migration/rollback procedures for the versioned schema.
 - Add archive retention policies, external object storage for large source extracts and restricted access; the current database BLOB archive is intended for portfolio-scale data, not unbounded production volumes. The analytical schema is versioned through Alembic revision `20261204_0004`.
-- Implement true incremental 1C extraction using a stable watermark, overlap window and configuration-specific change/deletion handling.
+- Implement a configuration-specific 1C extractor using a stable watermark, overlap window, captured upper bound, and explicit change/deletion handling; the current checkpoint is a persistence contract, not a live 1C connector.
 - Contract tests against a real 1C configuration (УТ/УНФ/ERP) and reconciliations against standard reports.
 - Secrets management, role separation, backups, metrics/alerts and deployment hardening.
