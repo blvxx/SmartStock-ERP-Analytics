@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import inspect
 
 from smartstock.storage import (
-    finish_etl_run, get_engine, load_frames, read_table, register_source_batch,
+    archive_source_files, finish_etl_run, get_engine, load_frames, read_source_file, read_table, register_source_batch,
     start_etl_run, upgrade_schema,
 )
 
@@ -188,6 +188,7 @@ def test_alembic_upgrade_creates_versioned_audit_and_batch_schema(tmp_path):
         inspector = inspect(engine)
         assert inspector.has_table("etl_runs")
         assert inspector.has_table("source_batches")
+        assert inspector.has_table("source_batch_files")
         assert inspector.has_table("alembic_version")
         assert {column["name"] for column in inspector.get_columns("etl_runs")} >= {
             "source_batch_id", "duplicate_delivery",
@@ -210,5 +211,44 @@ def test_postgresql_alembic_upgrade_records_batch_schema_revision():
         assert {column["name"] for column in inspector.get_columns("etl_runs")} >= {
             "source_batch_id", "duplicate_delivery",
         }
+    finally:
+        engine.dispose()
+
+def test_source_batch_archive_is_immutable_and_replayable(tmp_path):
+    import hashlib
+    from pathlib import Path
+
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        data_dir = Path(tmp_path)
+        payload = b"document_id,amount\\nD-1,125.50\\n"
+        (data_dir / "sales.csv").write_bytes(payload)
+        manifest = [{
+            "file": "sales.csv", "status": "present",
+            "size_bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+        }]
+        batch_id, duplicate = register_source_batch(engine, manifest)
+        assert duplicate is False
+        assert archive_source_files(engine, batch_id, data_dir, manifest) == (1, len(payload))
+        assert read_source_file(engine, batch_id, "sales.csv") == payload
+        assert archive_source_files(engine, batch_id, data_dir, manifest) == (0, 0)
+        archived = read_table(engine, "source_batch_files")
+        assert len(archived) == 1
+        assert archived.iloc[0]["sha256"] == manifest[0]["sha256"]
+    finally:
+        engine.dispose()
+
+
+def test_source_archive_rejects_file_changed_after_manifest(tmp_path):
+    from pathlib import Path
+
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        data_dir = Path(tmp_path)
+        (data_dir / "sales.csv").write_bytes(b"old")
+        manifest = [{"file": "sales.csv", "status": "present", "size_bytes": 3, "sha256": "0" * 64}]
+        batch_id, _ = register_source_batch(engine, manifest)
+        with pytest.raises(ValueError, match="changed after manifest"):
+            archive_source_files(engine, batch_id, data_dir, manifest)
     finally:
         engine.dispose()
