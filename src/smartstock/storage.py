@@ -17,7 +17,7 @@ UPSERT_KEYS: dict[str, tuple[str, ...]] = {
     "products": ("product_id",),
     "warehouses": ("warehouse_id",),
 }
-UPSERT_CHUNK_SIZE = 200
+UPSERT_CHUNK_SIZE = 100
 
 
 def get_engine(database_url: str) -> Engine:
