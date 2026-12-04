@@ -25,6 +25,7 @@ UPSERT_KEYS: dict[str, tuple[str, ...]] = {
     "procurement_plan_history": ("snapshot_date", "product_id", "warehouse_id"),
     "inventory_priority_history": ("snapshot_date", "product_id"),
     "abc_xyz_history": ("snapshot_date", "product_id"),
+    "forecast_evaluation_history": ("snapshot_date", "product_id", "model"),
 }
 UPSERT_CHUNK_SIZE = 100
 AUDIT_METADATA = MetaData()
