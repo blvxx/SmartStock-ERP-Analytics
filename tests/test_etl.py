@@ -4,6 +4,8 @@ import pandas as pd
 
 from smartstock.data_quality import validate_sales
 from smartstock.demo_data import generate_demo_data
+from smartstock.etl import run_etl
+from smartstock.storage import get_engine, read_table
 
 
 def test_generator_creates_expected_files(tmp_path: Path):
@@ -44,3 +46,36 @@ def test_return_with_positive_cost_is_rejected():
     accepted, rejected = validate_sales(pd.DataFrame([row]))
     assert accepted.empty
     assert rejected.iloc[0]["reject_reason"] == "operation_sign_mismatch"
+
+
+def test_repeated_etl_run_updates_source_rows_without_duplicating(tmp_path: Path):
+    data_dir = tmp_path / "raw"
+    database_url = f"sqlite:///{tmp_path / 'smartstock-test.db'}"
+    frames = generate_demo_data(data_dir, seed=11, months=3)
+    first = run_etl(data_dir, database_url)
+    engine = get_engine(database_url)
+    try:
+        initial_sales = read_table(engine, "sales")
+        assert len(initial_sales) == first["accepted_rows"]
+
+        source_key = frames["sales"].iloc[0]
+        changed_sales = pd.read_csv(data_dir / "sales.csv")
+        match = (
+            changed_sales["source_document_id"].eq(source_key["source_document_id"])
+            & changed_sales["source_line_number"].eq(source_key["source_line_number"])
+        )
+        changed_sales.loc[match, "revenue"] = changed_sales.loc[match, "revenue"] + 1
+        changed_sales.to_csv(data_dir / "sales.csv", index=False)
+
+        second = run_etl(data_dir, database_url)
+        refreshed_sales = read_table(engine, "sales")
+        assert len(refreshed_sales) == len(initial_sales)
+        assert second["accepted_rows"] == first["accepted_rows"]
+        updated = refreshed_sales[
+            refreshed_sales["source_document_id"].eq(source_key["source_document_id"])
+            & refreshed_sales["source_line_number"].eq(source_key["source_line_number"])
+        ]
+        assert len(updated) == 1
+        assert updated.iloc[0]["revenue"] == source_key["revenue"] + 1
+    finally:
+        engine.dispose()
