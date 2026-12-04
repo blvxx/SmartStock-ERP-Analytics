@@ -85,3 +85,36 @@ Migration `20261204_0007` publishes read-only views intended as a stable reporti
 - `vw_inventory_economics`: latest working-capital, excess/shortage and cost-at-risk measures.
 
 Use the source document line as the sales fact grain and the snapshot/product/warehouse tuple as the inventory fact grain. Do not join sales and inventory facts directly at row level; aggregate each fact to the intended reporting dimensions first to avoid fan-out.
+
+
+## Procurement source files
+
+### `supplier_terms.csv` (optional)
+
+| Column | Type | Meaning |
+|---|---|---|
+| supplier_id | string | Supplier master identifier |
+| product_id | string | Product/SKU identifier |
+| min_order_qty | number | Supplier minimum order quantity in base units |
+| pack_multiple | integer | Order quantity must be a multiple of this value |
+| unit_cost | number | Supplier unit purchase price in fictional RUB |
+| lead_time_days | number | Supplier lead time in calendar days |
+| active | boolean | Whether the supplier-product condition is currently selectable |
+
+Multiple active suppliers may be supplied for one product. The planner selects the lowest unit cost, then shortest lead time, then supplier ID.
+
+### `open_purchase_orders.csv` (optional)
+
+| Column | Type | Meaning |
+|---|---|---|
+| purchase_order_id | string | Purchase order identifier |
+| line_number | integer | Purchase order line number |
+| supplier_id | string | Supplier identifier |
+| product_id | string | Product/SKU identifier |
+| warehouse_id | string | Destination warehouse |
+| ordered_qty | number | Ordered base units |
+| received_qty | number | Already received base units |
+| expected_receipt_date | date | Expected receipt date |
+| status | string | OPEN, PARTIAL, CLOSED or CANCELLED |
+
+Only OPEN/PARTIAL outstanding quantities due no later than the new supplier's planned arrival date reduce the procurement requirement. Both files are optional; without supplier terms the planner explicitly marks lines as MISSING_TERMS and does not invent a supplier or price.
