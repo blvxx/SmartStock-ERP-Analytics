@@ -1,7 +1,7 @@
 # SmartStock ERP Analytics
 
 <!-- PROFILE_CARD_START -->
-<!-- Shared personal card will be added after the final image is supplied. Planned path: assets/profile-card.png -->
+<!-- Approved original 400x400 visual card. Add at assets/profile-card.webp without cropping or resizing. -->
 <!-- PROFILE_CARD_END -->
 
 **Advanced portfolio project: 1C ERP → Python ETL → SQL → demand & inventory analytics → Streamlit**
