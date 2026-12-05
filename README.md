@@ -1,6 +1,6 @@
 # SmartStock ERP Analytics
 
-**Advanced portfolio project: 1C ERP → Python ETL → SQL → demand & inventory analytics → Streamlit**
+**Engineering demo: 1C-style export → Python ETL → SQL → demand & inventory analytics → Streamlit**
 
 SmartStock is a reproducible, end-to-end demonstration of an ERP analytics workflow for the fictional company **ООО «Ромашка»**. It includes synthetic source data, data-quality controls, sales and inventory metrics, ABC/XYZ segmentation, replenishment recommendations, demand forecasting with rolling backtesting, SQLite/PostgreSQL persistence, a Streamlit dashboard, example 1C (BSL) extracts, and automated tests.
 
@@ -8,7 +8,7 @@ SmartStock is a reproducible, end-to-end demonstration of an ERP analytics workf
 <!-- Approved original 400x400 visual card. Add at assets/profile-card.webp without cropping or resizing. -->
 <!-- PROFILE_CARD_END -->
 
-> All company, product, warehouse, document and financial data in this repository are synthetic. No real taxpayer IDs or production ERP exports are used. The 1C snippets are adaptation templates: metadata names vary by configuration and must be checked in the target infobase.
+> Explore the [SmartStock engineering case study](https://blvxx.github.io/portfolio/case-studies.html#smartstock) for architecture, data-integrity decisions, implementation links and current limitations.\n\n> All company, product, warehouse, document and financial data in this repository are synthetic. No real taxpayer IDs or production ERP exports are used. The 1C snippets are adaptation templates: metadata names vary by configuration and must be checked in the target infobase.
 
 ## Quick start
 
