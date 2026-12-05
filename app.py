@@ -193,7 +193,7 @@ else:
 
 st.divider()
 st.header("Историческая аналитика")
-st.caption("Срезы по датам ETL: динамика запасов, история закупочных решений и фактическая точность сохраненных версий прогноза.")
+st.caption("Фильтры применяются ко всем историческим вкладкам. Выбирай период снимков, товар и склад.")
 
 @st.cache_data(ttl=30, show_spinner=False)
 def _load_history_view(database_url: str, view_name: str) -> pd.DataFrame:
@@ -221,43 +221,99 @@ except Exception as exc:
     stock_history = procurement_history = vintage_accuracy = vintage_detail = pd.DataFrame()
     st.warning(f"Исторические витрины пока недоступны: {exc}")
 
+history_frames = [
+    frame for frame in (stock_history, procurement_history, vintage_detail)
+    if not frame.empty and "snapshot_date" in frame.columns
+]
+if history_frames:
+    all_snapshot_dates = pd.concat(
+        [pd.to_datetime(frame["snapshot_date"], errors="coerce").dropna() for frame in history_frames],
+        ignore_index=True,
+    )
+else:
+    all_snapshot_dates = pd.Series(dtype="datetime64[ns]")
+
+if all_snapshot_dates.empty:
+    st.info("Исторические снимки появятся после накопления нескольких успешных ETL-запусков.")
+    history_start = history_end = None
+else:
+    history_min = all_snapshot_dates.min().date()
+    history_max = all_snapshot_dates.max().date()
+    history_filter_cols = st.columns([2, 2, 2])
+    with history_filter_cols[0]:
+        history_period = st.date_input(
+            "Период снимков",
+            value=(history_min, history_max),
+            min_value=history_min,
+            max_value=history_max,
+            key="historical_snapshot_period",
+        )
+    with history_filter_cols[1]:
+        product_ids = set()
+        for frame in history_frames:
+            if "product_id" in frame.columns:
+                product_ids.update(frame["product_id"].dropna().astype(str).unique())
+        history_products = ["Все товары"] + sorted(product_ids)
+        selected_history_product = st.selectbox(
+            "Товар",
+            history_products,
+            key="historical_product_filter",
+        )
+    with history_filter_cols[2]:
+        st.caption("Склад")
+        st.write(selected_warehouse)
+    if isinstance(history_period, tuple) and len(history_period) == 2:
+        history_start, history_end = history_period
+    else:
+        history_start, history_end = history_min, history_max
+
+def _filter_history(frame: pd.DataFrame, date_column: str = "snapshot_date") -> pd.DataFrame:
+    result = frame.copy()
+    if result.empty:
+        return result
+    if date_column in result.columns and history_start is not None:
+        dates = pd.to_datetime(result[date_column], errors="coerce").dt.date
+        result = result[dates.between(history_start, history_end)]
+    if selected_history_product != "Все товары" and "product_id" in result.columns:
+        result = result[result["product_id"].astype(str).eq(selected_history_product)]
+    if selected_warehouse != "Все склады" and "warehouse_id" in result.columns:
+        result = result[result["warehouse_id"].astype(str).eq(selected_warehouse)]
+    return result
+
+stock_history_view = _filter_history(stock_history)
+procurement_history_view = _filter_history(procurement_history)
+vintage_detail_view = _filter_history(vintage_detail)
+
 hist_tab_stock, hist_tab_procurement, hist_tab_forecast = st.tabs(
     ["Запасы", "Закупки", "Точность прогноза"]
 )
 
 with hist_tab_stock:
-    if stock_history.empty:
-        st.info("История запасов появится после накопления нескольких датированных снимков inventory.")
+    if stock_history_view.empty:
+        st.info("По выбранным фильтрам снимков запасов нет.")
     else:
-        stock_history["snapshot_date"] = pd.to_datetime(stock_history["snapshot_date"])
-        stock_history_view = stock_history.copy()
-        if selected_warehouse != "Все склады":
-            # The stock trend view is at product/warehouse grain.
-            stock_history_view = stock_history_view[
-                stock_history_view["warehouse_id"].astype(str).eq(selected_warehouse)
-            ]
+        stock_history_view["snapshot_date"] = pd.to_datetime(stock_history_view["snapshot_date"])
         stock_trend = stock_history_view.groupby("snapshot_date", as_index=False).agg(
             stock_units=("stock_quantity", "sum"),
             stock_value=("inventory_value", "sum"),
         ).sort_values("snapshot_date")
-        if not stock_trend.empty:
-            s1, s2, s3 = st.columns(3)
-            s1.metric("Дат снимков", int(stock_trend["snapshot_date"].nunique()))
-            s2.metric("Текущая стоимость запасов", f'{stock_trend["stock_value"].iloc[-1]:,.0f} ₽')
-            value_delta = (
-                float(stock_trend["stock_value"].iloc[-1] - stock_trend["stock_value"].iloc[-2])
-                if len(stock_trend) > 1 else None
-            )
-            s3.metric("Изменение к прошлому снимку", f"{value_delta:+,.0f} ₽" if value_delta is not None else "н/д")
-            stock_chart = stock_trend.melt(
-                id_vars="snapshot_date", value_vars=["stock_units", "stock_value"],
-                var_name="Показатель", value_name="Значение",
-            )
-            st.plotly_chart(
-                px.line(stock_chart, x="snapshot_date", y="Значение", color="Показатель", markers=True),
-                use_container_width=True,
-            )
-            st.caption("Стоимость рассчитана как количество на снимке × учетная цена. Между снимками показывается изменение по доступным датам, а не ежедневная интерполяция.")
+        s1, s2, s3 = st.columns(3)
+        s1.metric("Дат снимков", int(stock_trend["snapshot_date"].nunique()))
+        s2.metric("Стоимость последнего снимка", f'{stock_trend["stock_value"].iloc[-1]:,.0f} ₽')
+        value_delta = (
+            float(stock_trend["stock_value"].iloc[-1] - stock_trend["stock_value"].iloc[-2])
+            if len(stock_trend) > 1 else None
+        )
+        s3.metric("Изменение к прошлому снимку", f"{value_delta:+,.0f} ₽" if value_delta is not None else "н/д")
+        stock_chart = stock_trend.melt(
+            id_vars="snapshot_date", value_vars=["stock_units", "stock_value"],
+            var_name="Показатель", value_name="Значение",
+        )
+        st.plotly_chart(
+            px.line(stock_chart, x="snapshot_date", y="Значение", color="Показатель", markers=True),
+            use_container_width=True,
+        )
+        st.caption("Стоимость рассчитана как количество на снимке × учетная цена. Между снимками показывается изменение по доступным датам, без ежедневной интерполяции.")
         st.subheader("Изменения по SKU и складам")
         st.dataframe(
             stock_history_view.sort_values(["snapshot_date", "product_id", "warehouse_id"], ascending=[False, True, True]),
@@ -265,15 +321,10 @@ with hist_tab_stock:
         )
 
 with hist_tab_procurement:
-    if procurement_history.empty:
-        st.info("История закупок появится после первого успешного ETL со снимком плана.")
+    if procurement_history_view.empty:
+        st.info("По выбранным фильтрам исторических закупочных решений нет.")
     else:
-        procurement_history["snapshot_date"] = pd.to_datetime(procurement_history["snapshot_date"])
-        procurement_history_view = procurement_history.copy()
-        if selected_warehouse != "Все склады":
-            procurement_history_view = procurement_history_view[
-                procurement_history_view["warehouse_id"].astype(str).eq(selected_warehouse)
-            ]
+        procurement_history_view["snapshot_date"] = pd.to_datetime(procurement_history_view["snapshot_date"])
         procurement_trend = procurement_history_view.groupby("snapshot_date", as_index=False).agg(
             order_value=("order_value", "sum"),
             order_qty=("order_qty", "sum"),
@@ -298,44 +349,54 @@ with hist_tab_procurement:
                 "decision_reason": st.column_config.TextColumn("Обоснование", width="large"),
             },
         )
-        st.caption("Это архив решений на дату ETL, а не история фактически размещенных заказов или подтвержденных поставок.")
+        st.caption("Архив решений на дату ETL, а не история фактически размещенных заказов или подтвержденных поставок.")
 
 with hist_tab_forecast:
-    if vintage_detail.empty:
-        st.info("Архив версий прогноза появится после ETL с рассчитанным прогнозом.")
+    if vintage_detail_view.empty:
+        st.info("По выбранным фильтрам архив прогнозов пуст.")
     else:
-        vintage_detail["snapshot_date"] = pd.to_datetime(vintage_detail["snapshot_date"])
-        matured = vintage_detail[vintage_detail["actual_quantity"].notna()].copy()
-        pending_count = int(vintage_detail["actual_quantity"].isna().sum())
+        vintage_detail_view["snapshot_date"] = pd.to_datetime(vintage_detail_view["snapshot_date"])
+        matured = vintage_detail_view[vintage_detail_view["actual_quantity"].notna()].copy()
+        pending_count = int(vintage_detail_view["actual_quantity"].isna().sum())
         if not matured.empty:
-            accuracy_summary = matured.groupby(["model", "lead_days"], as_index=False).agg(
-                actual_units=("actual_quantity", "sum"),
-                forecast_units=("forecast_quantity", "sum"),
-                absolute_error=("absolute_error", "sum"),
-                evaluated=("actual_quantity", "size"),
-            )
-            accuracy_summary["wape"] = accuracy_summary["absolute_error"] / accuracy_summary["actual_units"].replace(0, pd.NA)
+            total_actual = float(matured["actual_quantity"].sum())
+            total_error = float(matured["absolute_error"].sum())
+            overall_wape = total_error / total_actual if total_actual else None
             f1, f2, f3 = st.columns(3)
             f1.metric("Проверено прогнозных дней", f'{len(matured):,}')
             f2.metric("Ожидают факта", f'{pending_count:,}')
-            overall_wape = matured["absolute_error"].sum() / matured["actual_quantity"].sum() if matured["actual_quantity"].sum() else None
-            f3.metric("WAPE по созревшим версиям", f"{overall_wape:.1%}" if overall_wape is not None else "н/д")
+            f3.metric("WAPE по выбранным данным", f"{overall_wape:.1%}" if overall_wape is not None else "н/д")
             daily_accuracy = matured.groupby("snapshot_date", as_index=False).agg(
                 absolute_error=("absolute_error", "sum"),
                 actual_units=("actual_quantity", "sum"),
             )
-            daily_accuracy["wape"] = daily_accuracy["absolute_error"] / daily_accuracy["actual_units"].replace(0, pd.NA)
+            daily_accuracy["wape"] = daily_accuracy["absolute_error"].div(
+                daily_accuracy["actual_units"]
+            ).where(daily_accuracy["actual_units"].ne(0))
             st.plotly_chart(
                 px.line(daily_accuracy, x="snapshot_date", y="wape", markers=True,
                         labels={"snapshot_date": "Дата снимка прогноза", "wape": "WAPE"}),
                 use_container_width=True,
             )
             st.subheader("Точность по горизонту и модели")
-            if not vintage_accuracy.empty:
-                st.dataframe(
-                    vintage_accuracy.sort_values(["snapshot_date", "horizon_bucket", "model"], ascending=[False, True, True]),
-                    use_container_width=True, hide_index=True,
-                )
+            matured["horizon_bucket"] = pd.cut(
+                matured["lead_days"],
+                bins=[0, 7, 14, float("inf")],
+                labels=["D01-D07", "D08-D14", "D15_PLUS"],
+                include_lowest=True,
+            )
+            horizon_accuracy = matured.groupby(
+                ["model", "horizon_bucket"], observed=True, as_index=False
+            ).agg(
+                evaluated_days=("actual_quantity", "size"),
+                actual_units=("actual_quantity", "sum"),
+                absolute_error=("absolute_error", "sum"),
+                forecast_units=("forecast_quantity", "sum"),
+            )
+            horizon_accuracy["wape"] = horizon_accuracy["absolute_error"].div(
+                horizon_accuracy["actual_units"]
+            ).where(horizon_accuracy["actual_units"].ne(0))
+            st.dataframe(horizon_accuracy, use_container_width=True, hide_index=True)
             st.subheader("Созревшие прогнозы: факт против версии прогноза")
             display_cols = [
                 "snapshot_date", "forecast_date", "product_id", "model", "lead_days",
@@ -349,7 +410,7 @@ with hist_tab_forecast:
             st.info("Пока нет прогнозных дат, для которых загружен фактический спрос.")
         if pending_count:
             st.caption(f"{pending_count:,} строк прогноза пока не оцениваются: дата еще не покрыта загруженными продажами.")
-        st.caption("Архив сравнивает каждую версию прогноза с фактом gross SALE demand. Повторные ETL-запуски сохраняются отдельно; будущие даты не считаются нулевым спросом.")
+        st.caption("Каждая версия прогноза сравнивается с фактом gross SALE demand. Будущие даты не считаются нулевым спросом.")
 
 with st.expander("Архив исходных выгрузок", expanded=False):
     archive_manifest = read_source_archive_manifest(engine)
