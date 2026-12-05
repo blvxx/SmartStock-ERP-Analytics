@@ -233,6 +233,7 @@ if history_frames:
 else:
     all_snapshot_dates = pd.Series(dtype="datetime64[ns]")
 
+selected_history_product = "Все товары"
 if all_snapshot_dates.empty:
     st.info("Исторические снимки появятся после накопления нескольких успешных ETL-запусков.")
     history_start = history_end = None
