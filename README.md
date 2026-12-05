@@ -34,6 +34,12 @@ python -m smartstock.cli run --source-name 1c_ut --watermark 2026-12-04T20:00:00
 
 By default, the project stores data in a local SQLite database at `data/smartstock.db`. To use PostgreSQL, set `DATABASE_URL` (see `.env.example`) and run the same pipeline. Both engines are accessed through SQLAlchemy.
 
+## Architecture map
+
+![SmartStock analytics pipeline](./docs/analytics-pipeline.svg)
+
+The diagram is a high-level view of the current reproducible portfolio pipeline; it does not imply a live 1C connector.
+
 ## Architecture
 
 ```text
