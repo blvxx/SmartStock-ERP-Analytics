@@ -26,9 +26,9 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e .
-python -m smartstock.cli migrate
-python -m smartstock.cli generate
-python -m smartstock.cli run
+smartstock migrate
+smartstock generate
+smartstock run
 streamlit run app.py
 # Restore an archived source package by its batch ID:
 python -m smartstock.cli restore --batch-id YOUR_BATCH_UUID
@@ -162,9 +162,13 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 3. Add deployment-grade retention, backup/restore and schema drift checks for the now-versioned source and analytical tables.
 4. Add configurable archive retention, external object storage for large extracts, and access controls before production use.
 5. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
-5. Add contract tests and reconciliation against a real 1C configuration.
-6. Build and validate a PBIX report on the conformed SQL star-schema views; the database-side model contract is now available.
-7. Extend procurement with freight, tax, supplier capacity, credit limits, shelf life and multi-supplier split sourcing; reconcile the model with actual purchasing documents.
+6. Add contract tests and reconciliation against a real 1C configuration.
+7. Build and validate a PBIX report on the conformed SQL star-schema views; the database-side model contract is now available.
+8. Extend procurement with freight, tax, supplier capacity, credit limits, shelf life and multi-supplier split sourcing; reconcile the model with actual purchasing documents.
+
+## License
+
+No explicit license is currently included in this repository. Public visibility on GitHub does not grant permission to reuse, redistribute or incorporate the code into another product.
 
 ## Disclaimer
 
