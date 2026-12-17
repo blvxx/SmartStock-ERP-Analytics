@@ -16,7 +16,7 @@ SmartStock is a reproducible, end-to-end demonstration of an ERP analytics workf
 
 ## Quick start
 
-Python 3.10+ is recommended.
+Python 3.10 or newer is required.
 
 ```bash
 git clone https://github.com/blvxx/SmartStock-ERP-Analytics.git
