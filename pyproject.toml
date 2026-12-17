@@ -5,8 +5,25 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "smartstock-erp-analytics"
 version = "0.1.0"
-description = "Synthetic ERP analytics and inventory optimization portfolio project"
+description = "Synthetic ERP analytics, reproducible ETL and inventory planning demo"
+readme = "README.md"
 requires-python = ">=3.10"
+dependencies = [
+  "pandas>=2.1,<4",
+  "numpy>=1.24,<3",
+  "SQLAlchemy>=2.0,<3",
+  "streamlit>=1.32,<2",
+  "plotly>=5.18,<7",
+  "python-dotenv>=1.0,<2",
+  "psycopg[binary]>=3.1,<4",
+  "alembic>=1.13,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10"]
+
+[project.scripts]
+smartstock = "smartstock.cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
