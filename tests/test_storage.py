@@ -340,3 +340,108 @@ def test_source_archive_rejects_file_changed_after_manifest(tmp_path):
             archive_source_files(engine, batch_id, data_dir, manifest)
     finally:
         engine.dispose()
+
+
+def _archive_test_batch(engine, source_dir, files):
+    import hashlib
+
+    source_dir.mkdir(parents=True, exist_ok=True)
+    manifest = []
+    for file_name, content in files.items():
+        (source_dir / file_name).write_bytes(content)
+        manifest.append({
+            "file": file_name,
+            "status": "present",
+            "size_bytes": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(),
+        })
+    batch_id, duplicate = register_source_batch(engine, manifest)
+    assert duplicate is False
+    archive_source_files(engine, batch_id, source_dir, manifest)
+    return batch_id
+
+
+def test_source_batch_restore_preflights_conflicts_before_writing(tmp_path):
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        source_dir = tmp_path / "source"
+        batch_id = _archive_test_batch(
+            engine,
+            source_dir,
+            {
+                "a-first.csv": b"id,value\\n1,ok\\n",
+                "z-conflict.csv": b"id,value\\n2,archive\\n",
+            },
+        )
+        target_dir = tmp_path / "restore-conflict"
+        target_dir.mkdir()
+        conflicting_file = target_dir / "z-conflict.csv"
+        conflicting_file.write_bytes(b"different existing content")
+
+        with pytest.raises(FileExistsError, match="Refusing to overwrite different file"):
+            restore_source_batch(engine, batch_id, target_dir)
+
+        assert not (target_dir / "a-first.csv").exists()
+        assert conflicting_file.read_bytes() == b"different existing content"
+    finally:
+        engine.dispose()
+
+
+def test_source_batch_restore_rejects_dangling_symlink(tmp_path):
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        source_dir = tmp_path / "source"
+        batch_id = _archive_test_batch(
+            engine,
+            source_dir,
+            {"sales.csv": b"id,value\\n1,ok\\n"},
+        )
+        target_dir = tmp_path / "restore-symlink"
+        target_dir.mkdir()
+        outside_dir = tmp_path / "outside"
+        outside_dir.mkdir()
+        outside_target = outside_dir / "created-by-link.csv"
+        link = target_dir / "sales.csv"
+        link.symlink_to(outside_target)
+
+        with pytest.raises(FileExistsError, match="symbolic link"):
+            restore_source_batch(engine, batch_id, target_dir)
+
+        assert link.is_symlink()
+        assert not outside_target.exists()
+    finally:
+        engine.dispose()
+
+
+def test_source_batch_restore_rolls_back_files_when_a_write_fails(tmp_path, monkeypatch):
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        source_dir = tmp_path / "source"
+        batch_id = _archive_test_batch(
+            engine,
+            source_dir,
+            {
+                "a-first.csv": b"id,value\\n1,first\\n",
+                "b-second.csv": b"id,value\\n2,second\\n",
+            },
+        )
+        target_dir = tmp_path / "restore-write-failure"
+        real_fdopen = os.fdopen
+        calls = 0
+
+        def fail_second_open(file_descriptor, mode):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise OSError("simulated restore write failure")
+            return real_fdopen(file_descriptor, mode)
+
+        monkeypatch.setattr("smartstock.storage.os.fdopen", fail_second_open)
+        with pytest.raises(OSError, match="simulated restore write failure"):
+            restore_source_batch(engine, batch_id, target_dir)
+
+        assert not (target_dir / "a-first.csv").exists()
+        assert not (target_dir / "b-second.csv").exists()
+    finally:
+        engine.dispose()
+
