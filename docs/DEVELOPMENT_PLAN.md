@@ -5,11 +5,15 @@
 
 ## P0 — recovery and integrity
 
-- [ ] Review and merge the atomic source-batch restore change only after its CI passes (current PR #1).
-- [ ] Add failure-injection tests for archive corruption, partial restore, database interruption and retry.
-- [ ] Add an end-to-end CLI restore test, including hash verification and refusal to overwrite.
-- [ ] Document database backup/restore drills for SQLite and PostgreSQL separately.
-- [ ] Add a test proving a failed ETL run cannot advance a source checkpoint or replace the accepted analytical state.
+<badge>Completed in maintenance pass</badge>
+
+- [x] Make source-batch restore preflight the complete archive and all destination conflicts before writing.
+- [x] Reject symbolic-link and non-file destinations; create files exclusively and roll back files created by a failed restore.
+- [x] Add failure-injection tests for partial restore and corrupted archive payloads.
+- [x] Add an end-to-end CLI restore test that verifies exact restored bytes and batch-specific output.
+- [x] Add a failure-injection test proving a failed ETL write rolls back accepted source rows and derived marts.
+- [x] Verify that the failed ETL run remains auditable and the accepted source checkpoint does not advance.
+- [ ] Document and exercise database backup/restore drills separately for SQLite and PostgreSQL.
 
 ## P1 — make the pipeline easier to operate
 
