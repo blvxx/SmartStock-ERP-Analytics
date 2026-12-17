@@ -4,6 +4,8 @@
 
 SmartStock is a reproducible, end-to-end demonstration of an ERP analytics workflow for the fictional company **ООО «Ромашка»**. It includes synthetic source data, data-quality controls, sales and inventory metrics, ABC/XYZ segmentation, replenishment recommendations, demand forecasting with rolling backtesting, SQLite/PostgreSQL persistence, a Streamlit dashboard, example 1C (BSL) extracts, and automated tests.
 
+[![Python CI](https://github.com/blvxx/SmartStock-ERP-Analytics/actions/workflows/tests.yml/badge.svg)](https://github.com/blvxx/SmartStock-ERP-Analytics/actions/workflows/tests.yml) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
 <!-- PROFILE_CARD_START -->
 <!-- Approved original 400x400 visual card. Add at assets/profile-card.webp without cropping or resizing. -->
 <!-- PROFILE_CARD_END -->
