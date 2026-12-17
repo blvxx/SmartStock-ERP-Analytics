@@ -40,6 +40,8 @@ jobs:
           pip install -e .
       - name: Verify installed CLI entry point
         run: smartstock --help
+      - name: Build distributable wheel
+        run: python -m pip wheel --no-deps --wheel-dir dist .
       - name: Apply database migrations
         run: python -m smartstock.cli migrate
       - name: Generate synthetic data
