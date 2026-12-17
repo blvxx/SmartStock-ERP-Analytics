@@ -4,7 +4,7 @@ import uuid
 import pandas as pd
 import pytest
 
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
 from smartstock.storage import (
     INVENTORY, PRODUCTS, SALES, archive_source_files, finish_etl_run, get_engine, load_frames, read_source_archive_manifest, read_source_file, read_table, register_source_batch, restore_source_batch,
@@ -444,4 +444,76 @@ def test_source_batch_restore_rolls_back_files_when_a_write_fails(tmp_path, monk
         assert not (target_dir / "b-second.csv").exists()
     finally:
         engine.dispose()
+
+
+def test_source_batch_restore_rejects_corrupted_archive_before_creating_destination(tmp_path):
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        source_dir = tmp_path / "source"
+        batch_id = _archive_test_batch(
+            engine,
+            source_dir,
+            {
+                "a-first.csv": b"id,value\\n1,ok\\n",
+                "z-corrupt.csv": b"id,value\\n2,ok\\n",
+            },
+        )
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "UPDATE source_batch_files SET content = :content "
+                    "WHERE batch_id = :batch_id AND file_name = :file_name"
+                ),
+                {
+                    "content": b"id,value\\n2,no\\n",
+                    "batch_id": batch_id,
+                    "file_name": "z-corrupt.csv",
+                },
+            )
+
+        target_dir = tmp_path / "restore-corrupt"
+        with pytest.raises(ValueError, match="failed integrity check"):
+            restore_source_batch(engine, batch_id, target_dir)
+
+        # The complete archive is checked before the destination is created
+        # or any earlier member is written.
+        assert not target_dir.exists()
+    finally:
+        engine.dispose()
+
+
+def test_cli_restore_restores_archived_batch_to_batch_specific_directory(
+    tmp_path, monkeypatch, capsys
+):
+    from smartstock import cli
+
+    engine = get_engine("sqlite:///:memory:")
+    source_dir = tmp_path / "source"
+    payload = b"id,value\\n1,restored\\n"
+    batch_id = _archive_test_batch(
+        engine,
+        source_dir,
+        {"sales.csv": payload},
+    )
+    output_root = tmp_path / "restored_batches"
+    monkeypatch.setattr(cli, "get_engine", lambda _database_url: engine)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "smartstock",
+            "restore",
+            "--batch-id",
+            batch_id,
+            "--output-dir",
+            str(output_root),
+        ],
+    )
+
+    cli.main()
+
+    restored_file = output_root / batch_id / "sales.csv"
+    assert restored_file.read_bytes() == payload
+    output = capsys.readouterr().out
+    assert f"Restored 1 files to {output_root / batch_id}" in output
+    assert "sha256=" in output
 
