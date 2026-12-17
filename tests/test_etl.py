@@ -2,11 +2,13 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from smartstock.data_quality import validate_inventory, validate_products, validate_sales, validate_warehouses
 from smartstock.demo_data import generate_demo_data
 from smartstock.etl import run_etl
-from smartstock.storage import get_engine, read_source_file, read_table
+from smartstock.storage import get_engine, get_source_checkpoint, read_source_file, read_table
 
 
 def test_generator_creates_expected_files(tmp_path: Path):
@@ -231,5 +233,87 @@ def test_etl_supports_legacy_sources_without_optional_procurement_files(tmp_path
         assert not plan.empty
         assert set(plan["budget_status"]) == {"MISSING_TERMS"}
         assert metrics["archived_source_files"] == 4
+    finally:
+        engine.dispose()
+
+def test_failed_etl_rolls_back_accepted_marts_and_does_not_advance_checkpoint(
+    tmp_path: Path,
+):
+    data_dir = tmp_path / "checkpoint-input"
+    database_url = f"sqlite:///{tmp_path / 'checkpoint-rollback.db'}"
+    frames = generate_demo_data(data_dir, seed=41, months=3)
+    source_name = "1c_ut"
+    first = run_etl(
+        data_dir,
+        database_url,
+        source_name=source_name,
+        watermark="2026-12-05T00:00:00Z",
+    )
+
+    engine = get_engine(database_url)
+    try:
+        checkpoint_before = get_source_checkpoint(engine, source_name)
+        assert checkpoint_before is not None
+        sales_before = read_table(engine, "sales").sort_values(
+            ["source_document_id", "source_line_number"]
+        ).reset_index(drop=True)
+        replenishment_before = read_table(engine, "replenishment")
+        assert not replenishment_before.empty
+
+        source_key = frames["sales"].iloc[0]
+        changed_sales = pd.read_csv(data_dir / "sales.csv")
+        match = (
+            changed_sales["source_document_id"].eq(source_key["source_document_id"])
+            & changed_sales["source_line_number"].eq(source_key["source_line_number"])
+        )
+        changed_sales.loc[match, "revenue"] = changed_sales.loc[match, "revenue"] + 123.45
+        changed_sales.to_csv(data_dir / "sales.csv", index=False)
+
+        # Fail after source upserts and an earlier derived-table refresh have begun.
+        # load_frames owns the transaction, so the entire write batch must roll back.
+        with engine.begin() as connection:
+            connection.execute(text(
+                "CREATE TRIGGER fail_replenishment_insert "
+                "BEFORE INSERT ON replenishment "
+                "BEGIN SELECT RAISE(ABORT, 'simulated replenishment write failure'); END"
+            ))
+    finally:
+        engine.dispose()
+
+    with pytest.raises(IntegrityError, match="simulated replenishment write failure"):
+        run_etl(
+            data_dir,
+            database_url,
+            source_name=source_name,
+            watermark="2026-12-06T00:00:00Z",
+        )
+
+    engine = get_engine(database_url)
+    try:
+        checkpoint_after = get_source_checkpoint(engine, source_name)
+        assert checkpoint_after is not None
+        for field in ("watermark_value", "batch_id", "etl_run_id"):
+            assert checkpoint_after[field] == checkpoint_before[field]
+
+        sales_after = read_table(engine, "sales").sort_values(
+            ["source_document_id", "source_line_number"]
+        ).reset_index(drop=True)
+        pd.testing.assert_frame_equal(sales_after, sales_before, check_dtype=False)
+
+        replenishment_after = read_table(engine, "replenishment")
+        sort_columns = [
+            column for column in ("snapshot_date", "product_id", "warehouse_id")
+            if column in replenishment_before.columns
+        ]
+        pd.testing.assert_frame_equal(
+            replenishment_after.sort_values(sort_columns).reset_index(drop=True),
+            replenishment_before.sort_values(sort_columns).reset_index(drop=True),
+            check_dtype=False,
+        )
+
+        runs = read_table(engine, "etl_runs").sort_values("started_at")
+        assert runs["status"].tolist() == ["success", "failed"]
+        assert "simulated replenishment write failure" in runs.iloc[-1]["error_message"]
+        assert first["checkpoint_advanced"] is True
     finally:
         engine.dispose()
