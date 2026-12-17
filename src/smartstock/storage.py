@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -366,11 +367,12 @@ def read_source_file(engine: Engine, batch_id: str, file_name: str) -> bytes:
 
 
 def restore_source_batch(engine: Engine, batch_id: str, target_dir: Path) -> list[dict[str, Any]]:
-    """Restore a verified batch to disk without overwriting conflicting files."""
+    """Restore a verified batch without following links or leaving partial files on failure."""
     try:
         uuid.UUID(batch_id)
     except (ValueError, AttributeError, TypeError) as exc:
         raise ValueError("batch_id must be a UUID") from exc
+
     with engine.connect() as conn:
         rows = conn.execute(
             select(
@@ -378,35 +380,102 @@ def restore_source_batch(engine: Engine, batch_id: str, target_dir: Path) -> lis
                 SOURCE_BATCH_FILES.c.sha256,
                 SOURCE_BATCH_FILES.c.size_bytes,
                 SOURCE_BATCH_FILES.c.content,
-            ).where(SOURCE_BATCH_FILES.c.batch_id == batch_id)
+            )
+            .where(SOURCE_BATCH_FILES.c.batch_id == batch_id)
+            .order_by(SOURCE_BATCH_FILES.c.file_name)
         ).all()
     if not rows:
         raise FileNotFoundError(f"No archived files found for source batch {batch_id}")
 
-    target_dir.mkdir(parents=True, exist_ok=True)
-    restored = []
+    # Verify the complete archive before touching the destination directory.
+    verified: list[tuple[str, bytes, str]] = []
+    seen_names: set[str] = set()
     for row in rows:
         file_name = str(row.file_name)
         if Path(file_name).name != file_name or file_name in {"", ".", ".."}:
             raise ValueError(f"Unsafe archived filename: {file_name!r}")
+        if file_name in seen_names:
+            raise ValueError(f"Duplicate archived filename: {file_name!r}")
+        seen_names.add(file_name)
+
         content = bytes(row.content)
         digest = hashlib.sha256(content).hexdigest()
         if digest != row.sha256 or len(content) != row.size_bytes:
             raise ValueError(f"Archived source payload failed integrity check: {file_name}")
+        verified.append((file_name, content, digest))
+
+    target_dir.mkdir(parents=True, exist_ok=True)
+    pending: list[tuple[Path, bytes]] = []
+    for file_name, content, _digest in verified:
         destination = target_dir / file_name
+        # is_symlink() also detects dangling links; exists() alone does not.
+        if destination.is_symlink():
+            raise FileExistsError(f"Refusing to restore through symbolic link: {destination}")
         if destination.exists():
-            existing = destination.read_bytes()
-            if existing != content:
+            if not destination.is_file():
+                raise FileExistsError(f"Refusing to overwrite non-file destination: {destination}")
+            if destination.read_bytes() != content:
                 raise FileExistsError(f"Refusing to overwrite different file: {destination}")
         else:
-            destination.write_bytes(content)
-        restored.append({
+            pending.append((destination, content))
+
+    # Exclusive creation prevents overwrites and closes the check/write race.
+    # If any write fails, remove only files created by this restore operation.
+    created: list[tuple[Path, int, int]] = []
+    try:
+        for destination, content in pending:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            try:
+                file_descriptor = os.open(destination, flags, 0o600)
+            except FileExistsError:
+                # A concurrent restore may have completed the same file after
+                # preflight. Accept only an identical regular file, never a link.
+                if destination.is_symlink():
+                    raise FileExistsError(
+                        f"Refusing to restore through symbolic link: {destination}"
+                    ) from None
+                if destination.is_file() and destination.read_bytes() == content:
+                    continue
+                raise FileExistsError(
+                    f"Refusing to overwrite different file: {destination}"
+                ) from None
+
+            try:
+                identity = os.fstat(file_descriptor)
+                created.append((destination, identity.st_dev, identity.st_ino))
+                try:
+                    stream = os.fdopen(file_descriptor, "wb")
+                except Exception:
+                    os.close(file_descriptor)
+                    raise
+                with stream:
+                    stream.write(content)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            except Exception:
+                # The outer cleanup uses the inode captured immediately after
+                # exclusive creation, so a path replaced by another process is
+                # not removed accidentally.
+                raise
+    except Exception:
+        for destination, device, inode in reversed(created):
+            try:
+                current = destination.lstat()
+            except FileNotFoundError:
+                continue
+            if (current.st_dev, current.st_ino) == (device, inode):
+                destination.unlink()
+        raise
+
+    return [
+        {
             "file": file_name,
             "size_bytes": len(content),
             "sha256": digest,
-            "path": str(destination),
-        })
-    return restored
+            "path": str(target_dir / file_name),
+        }
+        for file_name, content, digest in verified
+    ]
 
 
 def read_source_archive_manifest(engine: Engine, batch_id: str | None = None) -> pd.DataFrame:
