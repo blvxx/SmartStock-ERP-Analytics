@@ -151,7 +151,7 @@ if selected_warehouse!="Все склады":
 if filtered.empty:
     st.warning("За выбранный период продаж нет."); st.stop()
 revenue=float(filtered["revenue"].sum()); profit=float(filtered["gross_profit"].sum())
-margin=profit/revenue*100 if revenue else 0
+margin=profit/revenue*100 if revenue else None
 replenishment_view=replenishment.copy()
 if selected_warehouse!="Все склады" and not replenishment_view.empty:
     replenishment_view=replenishment_view[replenishment_view["warehouse_id"].astype(str).eq(selected_warehouse)]
@@ -162,7 +162,7 @@ if selected_warehouse!="Все склады" and not economics_view.empty:
 c1,c2,c3,c4=st.columns(4)
 c1.metric("Выручка, ₽",f"{revenue:,.0f}")
 c2.metric("Валовая прибыль, ₽",f"{profit:,.0f}")
-c3.metric("Валовая маржа",f"{margin:.1f}%")
+c3.metric("Валовая маржа",f"{margin:.1f}%" if margin is not None else "н/д")
 c4.metric("Риск дефицита",f"{risk_count:,}")
 left,right=st.columns(2)
 with left:
