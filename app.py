@@ -37,7 +37,7 @@ try:
     stored_procurement_plan=read_table(engine,"procurement_plan")
     forecasts=read_table(engine,"demand_forecasts")
     evaluation=read_table(engine,"forecast_evaluation")
-    latest_runs=list_etl_run_summaries(engine,limit=1)["runs"]
+    latest_runs=list_etl_run_summaries(engine,limit=100)["runs"]
 except Exception:
     st.info("Данные пока не загружены. Нажми «Сгенерировать демоданные», затем «Запустить ETL»."); st.stop()
 
@@ -46,22 +46,37 @@ if active_view == "Сверка и методология":
     st.caption("Баланс строится по обязательным исходным сущностям: продажи, товары, склады и остатки. Закупочные файлы показаны отдельно, поскольку для них нет построчного журнала отклонений.")
 
     latest_run = latest_runs[0] if latest_runs else None
+    reconciliation_run = next(
+        (run for run in latest_runs if run.get("reconciliation")),
+        None,
+    )
     if latest_run is None:
         st.info("ETL-запусков пока нет. Сгенерируй демоданные и запусти ETL.")
     else:
         st.caption(
-            f"Последний запуск: {latest_run['status']} • "
+            f"Последняя попытка ETL: {latest_run['status']} • "
             f"{latest_run['started_at']} • run_id: {latest_run['run_id']}"
         )
-        reconciliation = latest_run.get("reconciliation")
+
+    if reconciliation_run is None:
+        st.warning("Подробная сверка пока не сохранена. Запусти ETL на версии с миграцией 0017 и дождись этапа проверки источников.")
+    else:
+        reconciliation = reconciliation_run["reconciliation"]
         if isinstance(reconciliation, str):
             try:
                 reconciliation = json.loads(reconciliation)
             except json.JSONDecodeError:
                 reconciliation = None
 
+        st.caption(
+            f"Баланс из запуска: {reconciliation_run['status']} • "
+            f"{reconciliation_run['started_at']} • run_id: {reconciliation_run['run_id']}"
+        )
+        if latest_run and latest_run["run_id"] != reconciliation_run["run_id"]:
+            st.info("Последняя попытка не дошла до этапа сверки; ниже показан последний запуск, в котором баланс был рассчитан.")
+
         if not reconciliation:
-            st.warning("Для последнего запуска подробная сверка не сохранена: это может быть запуск до миграции 0017 или ошибка, возникшая до завершения проверок источника. Следующий запуск, дошедший до этапа сверки, сохранит баланс.")
+            st.warning("Сохранённый снимок сверки не удалось прочитать.")
         else:
             totals = reconciliation["summary"]
             if totals["balanced"]:
