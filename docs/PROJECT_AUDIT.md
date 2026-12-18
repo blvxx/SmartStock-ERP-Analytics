@@ -20,6 +20,7 @@ A synthetic end-to-end ERP analytics pipeline: CSV export contract → Python ET
 - Failure-injection tests prove that an ETL write failure does not replace accepted source data or derived marts, and does not advance the prior source checkpoint.
 - Product master validation now rejects blank/whitespace-only category and unit values instead of allowing incomplete dimensions into analytics.
 - ETL now records per-file schema drift for missing required columns, additive source columns and incompatible observed types. The report is persisted on successful and failed runs and exposed by `smartstock history`.
+- Database-level backup/restore is now supported for SQLite and PostgreSQL: online SQLite snapshots are integrity-checked; PostgreSQL custom-format dumps are inspected with `pg_restore --list`; existing targets require explicit replacement approval; local dump artifacts are ignored by Git.
 - Additive columns remain in the immutable raw archive but are projected out before writes to versioned analytical tables; drift metadata contains no cell values.
 
 ## Gaps and risks
@@ -28,7 +29,7 @@ A synthetic end-to-end ERP analytics pipeline: CSV export contract → Python ET
 2. **Checkpoint and data commits are separate:** the documented design is safe-replay rather than exactly-once. Keep this explicit and continue testing crash/replay behavior.
 3. **Archive scalability:** BLOB storage in the application database is portfolio-scale; retention, external object storage and access control are production gaps.
 4. **Source semantics:** late-arriving corrections, deletes and overlapping incremental windows still need a configuration-specific source adapter.
-5. **Database recovery:** separate, repeatable SQLite and PostgreSQL backup/restore drills are still a roadmap item.
+5. **Operations:** backup/restore drills are implemented and exercised in CI; encrypted off-site retention, PostgreSQL WAL/PITR, monitoring and production access controls remain out of scope.
 6. **Operational evidence:** no production 1C host, scheduled refresh or managed backup schedule is claimed.
 
 ## Completed in the current maintenance pass
@@ -36,9 +37,9 @@ A synthetic end-to-end ERP analytics pipeline: CSV export contract → Python ET
 - Atomic, rollback-safe source-batch restore with whole-batch preflight and safe destination handling.
 - CLI restore integration test verifies exact bytes in a batch-specific directory.
 - Failure-injection ETL test verifies source rows/marts roll back and checkpoints remain unchanged.
-- Python CI passes database integration tests and SQLite/PostgreSQL ETL smoke workflows.
+- Python CI covers database integration and ETL smoke workflows; the updated workflow adds isolated SQLite and PostgreSQL backup/restore drills.
 - Added repository-specific agent instructions and a staged roadmap.
 
 ## Next focus
 
-Document and test database backup/restore drills, then make one configuration-specific source contract executable. Keep the product described as a synthetic pipeline until that real integration is validated.
+Make one configuration-specific 1C source contract executable, then add reconciliation fixtures and a KPI reconciliation view. Keep the product described as a synthetic pipeline until that real integration is validated.
