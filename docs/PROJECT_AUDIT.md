@@ -19,13 +19,15 @@ A synthetic end-to-end ERP analytics pipeline: CSV export contract → Python ET
 - Source-batch restore verifies the complete archive and target set before writing, rejects symlinks anywhere in the destination path (including target and parent directories) as well as symlink/non-file targets, uses exclusive creation, and rolls back partial output on failure.
 - Failure-injection tests prove that an ETL write failure does not replace accepted source data or derived marts, and does not advance the prior source checkpoint.
 - Product master validation now rejects blank/whitespace-only category and unit values instead of allowing incomplete dimensions into analytics.
+- ETL now records per-file schema drift for missing required columns, additive source columns and incompatible observed types. The report is persisted on successful and failed runs and exposed by `smartstock history`.
+- Additive columns remain in the immutable raw archive but are projected out before writes to versioned analytical tables; drift metadata contains no cell values.
 
 ## Gaps and risks
 
 1. **1C is still a contract/template:** query snippets need validation against a named configuration (УТ/УНФ/ERP), metadata and actual export semantics.
 2. **Checkpoint and data commits are separate:** the documented design is safe-replay rather than exactly-once. Keep this explicit and continue testing crash/replay behavior.
 3. **Archive scalability:** BLOB storage in the application database is portfolio-scale; retention, external object storage and access control are production gaps.
-4. **Source semantics:** schema drift, late-arriving corrections, deletes and overlapping incremental windows need a configuration-specific source adapter.
+4. **Source semantics:** late-arriving corrections, deletes and overlapping incremental windows still need a configuration-specific source adapter.
 5. **Database recovery:** separate, repeatable SQLite and PostgreSQL backup/restore drills are still a roadmap item.
 6. **Operational evidence:** no production 1C host, scheduled refresh or managed backup schedule is claimed.
 
