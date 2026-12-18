@@ -1,6 +1,6 @@
 # SmartStock ERP Analytics — project audit
 
-**Audit date:** 2026-12-17  
+**Audit date:** 2026-12-18  
 **Scope:** README, Python package layout, ETL/storage implementation, migrations, tests and CI workflow. Not a real-world 1C configuration audit.
 
 ## Current shape
