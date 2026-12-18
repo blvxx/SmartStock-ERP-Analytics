@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from smartstock.data_quality import validate_inventory, validate_products, validate_sales, validate_warehouses
 from smartstock.demo_data import generate_demo_data
 from smartstock.etl import run_etl
+from smartstock.operations import list_etl_run_summaries
 from smartstock.storage import get_engine, get_source_checkpoint, read_source_file, read_table
 
 
@@ -322,5 +323,72 @@ def test_failed_etl_rolls_back_accepted_marts_and_does_not_advance_checkpoint(
         assert runs["status"].tolist() == ["success", "failed"]
         assert "simulated replenishment write failure" in runs.iloc[-1]["error_message"]
         assert first["checkpoint_advanced"] is True
+    finally:
+        engine.dispose()
+
+
+def test_etl_archives_additive_columns_reports_them_and_exposes_history_summary(
+    tmp_path: Path,
+):
+    data_dir = tmp_path / "schema-addition"
+    database_url = f"sqlite:///{tmp_path / 'schema-addition.db'}"
+    generate_demo_data(data_dir, seed=73, months=3)
+
+    products = pd.read_csv(data_dir / "products.csv")
+    products["new_source_note"] = "PRIVATE-ADDITIVE-CELL"
+    products.to_csv(data_dir / "products.csv", index=False)
+
+    metrics = run_etl(data_dir, database_url)
+    drift = metrics["schema_drift"]
+    product_drift = drift["files"]["products.csv"]
+
+    assert product_drift["status"] == "additive"
+    assert product_drift["optional_additions"] == ["new_source_note"]
+    assert drift["summary"]["optional_additions"] == 1
+
+    engine = get_engine(database_url)
+    try:
+        # The complete CSV remains recoverable from the immutable source archive.
+        archived = read_source_file(
+            engine, metrics["source_batch_id"], "products.csv"
+        ).decode("utf-8")
+        assert "new_source_note" in archived
+        assert "PRIVATE-ADDITIVE-CELL" in archived
+
+        # The unreviewed addition is not inserted into the versioned analytics table.
+        products_table = read_table(engine, "products")
+        assert "new_source_note" not in products_table.columns
+
+        history = list_etl_run_summaries(engine, run_id=metrics["run_id"])
+        history_drift = history["runs"][0]["schema_drift"]
+        assert history_drift["files"]["products.csv"]["optional_additions"] == [
+            "new_source_note"
+        ]
+        assert "PRIVATE-ADDITIVE-CELL" not in str(history_drift)
+    finally:
+        engine.dispose()
+
+
+def test_failed_etl_persists_missing_required_schema_drift(tmp_path: Path):
+    data_dir = tmp_path / "schema-missing"
+    database_url = f"sqlite:///{tmp_path / 'schema-missing.db'}"
+    generate_demo_data(data_dir, seed=74, months=3)
+
+    products = pd.read_csv(data_dir / "products.csv").drop(columns=["category"])
+    products.to_csv(data_dir / "products.csv", index=False)
+
+    with pytest.raises(ValueError, match="Missing products columns"):
+        run_etl(data_dir, database_url)
+
+    engine = get_engine(database_url)
+    try:
+        failed = read_table(engine, "etl_runs").iloc[0]
+        assert failed["status"] == "failed"
+        drift = failed["schema_drift"]
+        assert drift["files"]["products.csv"]["status"] == "drift"
+        assert drift["files"]["products.csv"]["missing_required_columns"] == [
+            "category"
+        ]
+        assert drift["summary"]["missing_required_columns"] == 1
     finally:
         engine.dispose()
