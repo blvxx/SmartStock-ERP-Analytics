@@ -1,17 +1,22 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 from .config import DATA_DIR, DATABASE_URL, DEMO_SEED
 from .demo_data import generate_demo_data
 from .etl import run_etl
+from .operations import list_etl_run_summaries
 from .storage import get_engine, restore_source_batch, upgrade_schema
 
 
 def main():
     parser = argparse.ArgumentParser(description="SmartStock ERP analytics CLI")
-    parser.add_argument("command", choices=["generate", "migrate", "run", "all", "restore"])
+    parser.add_argument(
+        "command",
+        choices=["generate", "migrate", "run", "all", "restore", "history"],
+    )
     parser.add_argument("--batch-id", help="Source batch ID to restore")
     parser.add_argument(
         "--source-name", default="1c_export",
@@ -27,10 +32,34 @@ def main():
         default=DATA_DIR.parent / "restored_batches",
         help="Directory for restored source packages",
     )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=20,
+        help="Maximum ETL history rows to show (1-100)",
+    )
+    parser.add_argument("--run-id", help="Show one exact ETL run by UUID")
+    parser.add_argument("--source", help="Filter ETL history by source name")
     args = parser.parse_args()
     if args.command == "migrate":
         upgrade_schema(DATABASE_URL)
         print("Database migrations applied.")
+    if args.command == "history":
+        upgrade_schema(DATABASE_URL)
+        engine = get_engine(DATABASE_URL)
+        try:
+            try:
+                summary = list_etl_run_summaries(
+                    engine,
+                    limit=args.limit,
+                    run_id=args.run_id,
+                    source_name=args.source,
+                )
+            except ValueError as exc:
+                parser.error(str(exc))
+            print(json.dumps(summary, ensure_ascii=False, indent=2, default=str))
+        finally:
+            engine.dispose()
     if args.command == "restore":
         if not args.batch_id:
             parser.error("restore requires --batch-id")

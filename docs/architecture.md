@@ -18,6 +18,16 @@
 
 Each call to `load_frames` runs in one database transaction. A failure during an upsert or derived-table rebuild rolls back that load batch. The current pipeline reads complete CSV extracts and rebuilds derived marts. An optional source watermark records the upper cursor represented by the delivered extract, but does not yet cause the project to query 1C or filter rows incrementally. A production adapter should capture a stable upper bound, request changes from the previous watermark minus an overlap window through that bound, include late-arriving records, and advance only after reconciliation. Source delivery registration is committed separately so the arrival of a failed batch remains auditable. The load and checkpoint commits are separate: a crash between them can cause a harmless replay, never a skipped cursor range. A failure-injection regression test aborts a late derived-table write to verify that earlier source upserts and mart rebuilds roll back together and the checkpoint remains unchanged. A CLI integration test exercises `smartstock restore` against a generated archived batch and verifies exact restored bytes.
 
+## ETL operations summary
+
+`smartstock history` reads the existing ETL audit, source batch and source checkpoint
+records without changing pipeline state. It presents run duration, replay/delivery metadata,
+requested/current watermark and whether that run advanced the checkpoint, together with
+sales-row acceptance, aggregate rejected rows and output counts. The CLI is read-only and
+limits results to 100 runs. `sales_source_rows` and `sales_accepted_rows` are explicitly
+sales-only; `all_entity_rejected_rows` aggregates rejects from sales, products, warehouses
+and inventory, so the two groups are not presented as a single reconciliation equation.
+
 ## Production gaps
 
 - Add schema drift checks and operational migration/rollback procedures for the versioned schema.

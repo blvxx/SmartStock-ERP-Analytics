@@ -18,7 +18,7 @@
 ## P1 — make the pipeline easier to operate
 
 - [ ] Add a single documented bootstrap command/script for fresh environments.
-- [ ] Add an ETL run summary with source batch, checkpoint, counts, rejects and duration.
+- [x] Add a bounded ETL run summary CLI with source batch/replay metadata, checkpoint state, row-quality counts, output counts, errors and duration.
 - [ ] Add schema-drift reporting that distinguishes missing required fields, optional additions and type changes.
 - [ ] Add a reconciliation page/table that explains accepted/rejected rows and all KPI formulas.
 - [ ] Add small, representative fixture datasets to test empty, malformed and high-volume boundaries.

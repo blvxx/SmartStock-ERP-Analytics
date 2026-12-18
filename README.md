@@ -32,6 +32,11 @@ smartstock run
 streamlit run app.py
 # Restore an archived source package by its batch ID:
 python -m smartstock.cli restore --batch-id YOUR_BATCH_UUID
+# Inspect recent ETL runs, batches, checkpoints, rejects and duration:
+smartstock history --limit 20
+# Inspect one run or one source:
+smartstock history --run-id YOUR_ETL_RUN_UUID
+smartstock history --source 1c_ut
 # Record the source cursor covered by this completed export:
 python -m smartstock.cli run --source-name 1c_ut --watermark 2026-12-04T20:00:00Z
 ```
