@@ -38,6 +38,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install -e .
+      - name: Ensure PostgreSQL client tools are installed
+        run: |
+          if ! command -v pg_dump >/dev/null 2>&1 || ! command -v pg_restore >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --yes postgresql-client
+          fi
+          pg_dump --version
+          pg_restore --version
       - name: Verify installed CLI entry point
         run: smartstock --help
       - name: Build distributable wheel
@@ -50,6 +58,14 @@ jobs:
         run: pytest -q
       - name: Run ETL smoke test (SQLite)
         run: python -m smartstock.cli run
+      - name: Exercise SQLite database backup and restore
+        run: |
+          set -euo pipefail
+          python -m smartstock.cli db-backup --output "$RUNNER_TEMP/smartstock-sqlite.backup"
+          DATABASE_URL="sqlite:///$RUNNER_TEMP/smartstock-sqlite-restored.db" \
+            python -m smartstock.cli db-restore --backup "$RUNNER_TEMP/smartstock-sqlite.backup"
+          DATABASE_URL="sqlite:///$RUNNER_TEMP/smartstock-sqlite-restored.db" \
+            python -m smartstock.cli history --limit 1
       - name: Create isolated PostgreSQL ETL database
         run: |
           python - <<'PY'
@@ -64,3 +80,24 @@ jobs:
         env:
           DATABASE_URL: postgresql+psycopg://smartstock:smartstock@localhost:5432/smartstock_etl_test
         run: python -m smartstock.cli run
+      - name: Create isolated PostgreSQL restore target
+        run: |
+          python - <<'PY'
+          import psycopg
+          with psycopg.connect(
+              "postgresql://smartstock:smartstock@localhost:5432/postgres",
+              autocommit=True,
+          ) as connection:
+              connection.execute("CREATE DATABASE smartstock_backup_restore_test")
+          PY
+      - name: Exercise PostgreSQL database backup and restore
+        env:
+          DATABASE_URL: postgresql+psycopg://smartstock:smartstock@localhost:5432/smartstock_etl_test
+          RESTORE_DATABASE_URL: postgresql+psycopg://smartstock:smartstock@localhost:5432/smartstock_backup_restore_test
+        run: |
+          set -euo pipefail
+          python -m smartstock.cli db-backup --output "$RUNNER_TEMP/smartstock-postgres.dump"
+          DATABASE_URL="$RESTORE_DATABASE_URL" \
+            python -m smartstock.cli db-restore --backup "$RUNNER_TEMP/smartstock-postgres.dump" --replace-existing
+          DATABASE_URL="$RESTORE_DATABASE_URL" \
+            python -m smartstock.cli history --limit 1
