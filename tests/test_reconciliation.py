@@ -73,7 +73,13 @@ def test_etl_persists_balanced_per_entity_reconciliation(tmp_path):
     sales.to_csv(data_dir / "sales.csv", index=False)
 
     products = pd.read_csv(data_dir / "products.csv")
-    products.loc[products.index[0], "category"] = "   "
+    invalid_product = products.iloc[0].copy()
+    invalid_product["product_id"] = "BROKEN-PRODUCT"
+    invalid_product["category"] = "   "
+    products = pd.concat(
+        [products, pd.DataFrame([invalid_product])],
+        ignore_index=True,
+    )
     products.to_csv(data_dir / "products.csv", index=False)
 
     inventory = pd.read_csv(data_dir / "inventory.csv")
@@ -84,9 +90,9 @@ def test_etl_persists_balanced_per_entity_reconciliation(tmp_path):
     reconciliation = metrics["reconciliation"]
 
     assert reconciliation["summary"]["balanced"] is True
-    assert reconciliation["entities"]["sales"]["reference_rejected_rows"] >= 1
+    assert reconciliation["entities"]["sales"]["reference_rejected_rows"] == 1
     assert reconciliation["entities"]["products"]["validation_rejected_rows"] == 1
-    assert reconciliation["entities"]["inventory"]["reference_rejected_rows"] >= 1
+    assert reconciliation["entities"]["inventory"]["reference_rejected_rows"] == 1
     assert reconciliation["summary"]["rejected_rows"] == metrics["rejected_rows"]
 
     expected_core_rows = sum(
