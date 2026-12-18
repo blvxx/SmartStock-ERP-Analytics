@@ -74,6 +74,7 @@ ETL_RUNS = Table(
     Column("duplicate_delivery", Integer, nullable=False, default=0),
     Column("source_name", String(128)),
     Column("source_watermark", String(64)),
+    Column("schema_drift", JSON),
 )
 SOURCE_CHECKPOINTS = Table(
     "source_checkpoints", AUDIT_METADATA,
@@ -623,6 +624,7 @@ def finish_etl_run(
         "supplier_terms_rows": metrics.get("supplier_terms_rows"),
         "open_purchase_order_lines": metrics.get("open_purchase_order_lines"),
         "error_message": error_message[:2000] if error_message else None,
+        "schema_drift": metrics.get("schema_drift"),
     }
     with engine.begin() as conn:
         ETL_RUNS.create(conn, checkfirst=True)
