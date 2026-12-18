@@ -18,6 +18,7 @@ A synthetic end-to-end ERP analytics pipeline: CSV export contract → Python ET
 - Synthetic data and the absence of a live 1C connector are stated clearly.
 - Source-batch restore verifies the complete archive and target set before writing, rejects symlinks/non-file targets, uses exclusive creation, and rolls back partial output on failure.
 - Failure-injection tests prove that an ETL write failure does not replace accepted source data or derived marts, and does not advance the prior source checkpoint.
+- Product master validation now rejects blank/whitespace-only category and unit values instead of allowing incomplete dimensions into analytics.
 
 ## Gaps and risks
 
