@@ -5,7 +5,7 @@
 - **Validation:** required schema, parseable dates, finite numeric values, positive integer line numbers, signed operation rules, duplicate source keys and reference integrity.
 - **Delivery identity:** canonical JSON manifests are SHA-256 hashed. The `source_batches` registry stores a stable batch ID, first/last-seen timestamps and delivery count; exact manifest replays are flagged in ETL history.
 - **Raw staging:** exact source CSV bytes are archived in `source_batch_files`, keyed by batch and filename. SHA-256 and size are rechecked after reading the file to prevent a time-of-check/time-of-use mismatch. Existing archived payloads are immutable; an identical replay reuses the stored object rather than writing another copy. Batch restore verifies all members and destination conflicts before writing, rejects symbolic links anywhere in the destination path (including the target directory and parent components), creates files exclusively without overwriting, and rolls back files created by the restore if a write fails.
-- **Schema evolution:** revision `20261204_0004` replaces legacy pandas-created tables with typed, keyed tables. Existing rows are copied forward and the old tables remain as `_legacy_0004_*` backups; subsequent ETL runs no longer create or replace table DDL.
+- **Schema evolution:** revision `20261204_0004` replaces legacy pandas-created tables with typed, keyed tables. Existing rows are copied forward and the old tables remain as `_legacy_0004_*` backups; subsequent ETL runs no longer create or replace table DDL. Revision `20261218_0016` adds a nullable JSON schema-drift summary to each ETL audit record.
 - **Load semantics:** source entities use dialect-native SQLite/PostgreSQL upserts inside a transaction. Re-delivery updates matching business keys instead of inserting duplicates. Product and warehouse master data are merged; historical facts are not deleted when absent from a later file.
 - **Derived layer:** ABC/XYZ, replenishment and forecast tables are rebuilt from the accepted source set. These are analytical projections, not source-of-record entities.
 - **Transform:** signed returns are retained for financial reporting; forecasts, replenishment demand and XYZ variability use gross SALE demand only.
@@ -23,14 +23,14 @@ Each call to `load_frames` runs in one database transaction. A failure during an
 `smartstock history` reads the existing ETL audit, source batch and source checkpoint
 records without changing pipeline state. It presents run duration, replay/delivery metadata,
 requested/current watermark and whether that run advanced the checkpoint, together with
-sales-row acceptance, aggregate rejected rows and output counts. The CLI is read-only and
+sales-row acceptance, aggregate rejected rows, source schema drift and output counts. The CLI is read-only and
 limits results to 100 runs. `sales_source_rows` and `sales_accepted_rows` are explicitly
 sales-only; `all_entity_rejected_rows` aggregates rejects from sales, products, warehouses
-and inventory, so the two groups are not presented as a single reconciliation equation.
+and inventory, so the two groups are not presented as a single reconciliation equation. Schema drift distinguishes missing required columns, additive columns not yet consumed by the ETL contract, and incompatible types. The complete raw CSV remains in the immutable source archive; only contract-owned columns are passed to versioned SQL tables.
 
 ## Production gaps
 
-- Add schema drift checks and operational migration/rollback procedures for the versioned schema.
+- Add operational migration/rollback procedures for the versioned schema.
 - Add archive retention policies, external object storage for large source extracts and restricted access; the current database BLOB archive is intended for portfolio-scale data, not unbounded production volumes. The analytical schema is versioned through Alembic revision `20261204_0004`.
 - Implement a configuration-specific 1C extractor using a stable watermark, overlap window, captured upper bound, and explicit change/deletion handling; the current checkpoint is a persistence contract, not a live 1C connector.
 - Contract tests against a real 1C configuration (УТ/УНФ/ERP) and reconciliations against standard reports.
