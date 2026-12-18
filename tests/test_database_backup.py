@@ -194,3 +194,31 @@ def test_postgresql_backup_reports_missing_client_tools(tmp_path, monkeypatch):
             "postgresql+psycopg://localhost:5432/smartstock",
             tmp_path / "postgres.backup",
         )
+
+
+
+def test_cli_database_backup_and_restore_commands(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from smartstock import cli
+
+    source = tmp_path / "source.db"
+    _make_database(source, "cli-roundtrip")
+    backup = tmp_path / "cli.backup"
+    monkeypatch.setattr(cli, "DATABASE_URL", f"sqlite:///{source}")
+    monkeypatch.setattr(
+        sys, "argv", ["smartstock", "db-backup", "--output", str(backup)]
+    )
+    cli.main()
+
+    restored = tmp_path / "restored.db"
+    monkeypatch.setattr(cli, "DATABASE_URL", f"sqlite:///{restored}")
+    monkeypatch.setattr(
+        sys, "argv", ["smartstock", "db-restore", "--backup", str(backup)]
+    )
+    cli.main()
+
+    assert _read_value(restored) == "cli-roundtrip"
+    output = capsys.readouterr().out
+    assert "Verified sqlite backup:" in output
+    assert "Restored sqlite database" in output
