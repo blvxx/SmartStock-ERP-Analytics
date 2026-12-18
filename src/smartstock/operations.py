@@ -148,6 +148,7 @@ def list_etl_run_summaries(
                 "sales_accepted_rows": row["accepted_rows"],
                 "all_entity_rejected_rows": row["rejected_rows"],
             },
+            "schema_drift": row["schema_drift"],
             "output_counts": {
                 "products": row["products"],
                 "replenishment_rows": row["replenishment_rows"],
