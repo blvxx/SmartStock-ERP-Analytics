@@ -53,7 +53,9 @@ All four source files are validated before analytical calculations. Duplicate pr
 
 ## ETL audit table
 
-`etl_runs` stores a unique run ID, status, UTC start/end timestamps, source batch ID, replay flag, source file manifest (name, byte size and SHA-256), accepted/rejected row counts, product count, replenishment/forecast row counts and a bounded error message. It records failed runs as well as successful runs. Exact source bytes are archived separately in `source_batch_files`, keyed by batch ID and filename.
+`etl_runs` stores a unique run ID, status, UTC start/end timestamps, source batch ID, replay flag, source file manifest (name, byte size and SHA-256), accepted/rejected row counts, product count, replenishment/forecast row counts, a bounded error message, and a nullable `schema_drift` JSON document. It records failed runs as well as successful runs. Exact source bytes are archived separately in `source_batch_files`, keyed by batch ID and filename.
+
+The `schema_drift` object carries a contract version, per-file status and three categories: missing required columns, additive columns not consumed by the current ETL contract, and incompatible observed types for known columns. It stores column names/type labels only; it never stores cell values or sample identifiers. Additive columns remain recoverable in the immutable source archive and are projected out before writes to fixed analytical tables. Missing required columns and incompatible types are recorded even when validation fails the run. `smartstock history` exposes this summary without changing pipeline state.
 
 ## Privacy
 
