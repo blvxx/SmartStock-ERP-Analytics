@@ -196,7 +196,7 @@ def test_alembic_upgrade_creates_versioned_audit_and_batch_schema(tmp_path):
         assert { "sales", "products", "warehouses", "inventory", "abc_xyz", "replenishment", "demand_forecasts", "forecast_evaluation", "quality_rejects" } <= set(inspector.get_table_names())
         assert inspector.has_table("alembic_version")
         assert {column["name"] for column in inspector.get_columns("etl_runs")} >= {
-            "source_batch_id", "duplicate_delivery",
+            "source_batch_id", "duplicate_delivery", "schema_drift",
         }
     finally:
         engine.dispose()
@@ -215,7 +215,7 @@ def test_postgresql_alembic_upgrade_records_batch_schema_revision():
         assert inspector.has_table("source_batch_files")
         assert inspector.has_table("alembic_version")
         assert {column["name"] for column in inspector.get_columns("etl_runs")} >= {
-            "source_batch_id", "duplicate_delivery",
+            "source_batch_id", "duplicate_delivery", "schema_drift",
         }
     finally:
         engine.dispose()
