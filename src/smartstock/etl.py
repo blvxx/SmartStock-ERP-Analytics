@@ -15,6 +15,7 @@ from .inventory import build_replenishment
 from .inventory_economics import build_inventory_economics
 from .inventory_priority import build_inventory_priority
 from .procurement import build_procurement_plan, TERM_COLUMNS, OPEN_ORDER_COLUMNS
+from .schema_drift import inspect_source_schema
 from .metrics import add_sales_metrics
 from .segmentation import build_abc_xyz
 from .storage import (
@@ -80,6 +81,7 @@ def run_etl(
         source_name=source_name,
         source_watermark=normalized_watermark,
     )
+    schema_drift = None
     try:
         missing = [item["file"] for item in source_manifest if item.get("status") == "missing" and item["file"] in required]
         if missing:
@@ -109,6 +111,17 @@ def run_etl(
             pd.read_csv(io.BytesIO(read_source_file(engine, batch_id, "open_purchase_orders.csv")))
             if "open_purchase_orders.csv" in present_files else pd.DataFrame(columns=OPEN_ORDER_COLUMNS)
         )
+        schema_frames = {
+            "sales.csv": raw_sales,
+            "products.csv": raw_products,
+            "warehouses.csv": raw_warehouses,
+            "inventory.csv": raw_inventory,
+        }
+        if "supplier_terms.csv" in present_files:
+            schema_frames["supplier_terms.csv"] = raw_supplier_terms
+        if "open_purchase_orders.csv" in present_files:
+            schema_frames["open_purchase_orders.csv"] = raw_open_orders
+        schema_drift = inspect_source_schema(schema_frames)
 
         sales, sales_rejects = validate_sales(raw_sales)
         products, product_rejects = validate_products(raw_products)
@@ -229,11 +242,18 @@ def run_etl(
             "source_name": source_name,
             "source_watermark": normalized_watermark,
             "checkpoint_advanced": checkpoint["advanced"] if checkpoint else False,
+            "schema_drift": schema_drift,
         }
         finish_etl_run(engine, run_id, "success", metrics=metrics)
         return metrics
     except Exception as exc:
-        finish_etl_run(engine, run_id, "failed", error_message=f"{type(exc).__name__}: {exc}")
+        finish_etl_run(
+            engine,
+            run_id,
+            "failed",
+            metrics={"schema_drift": schema_drift},
+            error_message=f"{type(exc).__name__}: {exc}",
+        )
         raise
     finally:
         engine.dispose()
