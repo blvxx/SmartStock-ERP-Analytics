@@ -88,6 +88,7 @@ The diagram is a high-level view of the current reproducible portfolio pipeline;
 - Exact replay detection: repeated deliveries of an unchanged set of input files are flagged in ETL history without creating duplicate batch records. Replays do not duplicate archived payloads.
 - Monotonic source checkpoints: an optional timezone-aware ISO-8601 watermark is recorded only after the data load succeeds; the checkpoint cannot move backwards, and failed loads do not advance it. Each source (for example, a named 1C export) has an independent cursor.
 - ETL run audit log with start/end status, row-count metrics, source file sizes and SHA-256 checksums, captured failure messages, and privacy-safe source schema drift summaries (missing required columns, additive columns and incompatible types).
+- Per-entity ETL reconciliation snapshot for sales, products, warehouses and inventory: source, accepted, validation-rejected, reference-rejected and unaccounted row counts are persisted for each run.
 - Transactional load batches: source upserts and derived mart rebuilds commit or roll back together.
 - Explicit treatment of returns: negative sales rows are retained for financial analysis, but returns are excluded from gross demand forecasting, replenishment demand and XYZ demand-variability calculations.
 - Data-quality checks across sales, returns, product/warehouse masters and stock snapshots: missing keys, invalid/non-finite values, signed-operation rules, duplicate business keys and unknown references.
@@ -108,10 +109,11 @@ The diagram is a high-level view of the current reproducible portfolio pipeline;
 - Power BI semantic views plus a conformed star-schema layer: `vw_dim_product`, `vw_dim_warehouse`, `vw_dim_supplier`, `vw_dim_date` and `vw_star_fact_*` views expose stable dimension keys and explicit fact grains. See [Power BI star schema](docs/power_bi_star_schema.md) for relationships, measures and refresh guidance.
 - CLI recovery: restore an archived source batch with `python -m smartstock.cli restore --batch-id <BATCH_UUID>`; the full batch is verified before writes, symbolic-link destinations are rejected, conflicting files are never overwritten, and newly created files are rolled back if a restore write fails.
 - Database recovery: `smartstock db-backup --output <NEW_FILE>` creates a verified SQLite snapshot or PostgreSQL custom-format dump without overwriting an existing file; `smartstock db-restore --backup <FILE>` verifies the archive and requires `--replace-existing` before modifying an existing database. See [database backup and restore runbook](docs/database_backup_restore.md).
+- Reconciliation and KPI methodology page in Streamlit: the latest persisted row balance by entity and a shared catalogue of dashboard formulas, scopes and caveats. See [reconciliation and KPI methodology](docs/reconciliation_and_kpi_methodology.md).
 - 1C query templates for sales, returns, products and warehouses, plus a detailed exchange contract and SKD guide.
 - Pytest tests, SQLite/PostgreSQL integration coverage and GitHub Actions CI.
 
-The dashboard supports date and warehouse filters for sales KPIs and replenishment risk. The procurement panel accepts a planning budget and recalculates the compliant purchase proposal without transmitting orders. An expandable what-if section compares demand, lead-time and cost stress scenarios. The SKU priority queue is aggregated across warehouses and filtered to products present in the selected warehouse. Forecasts are currently product-level across all warehouses. The ETL history shows batch IDs and whether an exact source replay was detected. When supplied, the source name and normalized watermark are recorded in ETL history; the source_checkpoints table exposes the latest successful cursor per source.
+The dashboard supports date and warehouse filters for sales KPIs and replenishment risk. The sidebar also exposes **Сверка и методология** with per-entity ETL balance and the KPI formula catalogue. The procurement panel accepts a planning budget and recalculates the compliant purchase proposal without transmitting orders. An expandable what-if section compares demand, lead-time and cost stress scenarios. The SKU priority queue is aggregated across warehouses and filtered to products present in the selected warehouse. Forecasts are currently product-level across all warehouses. The ETL history shows batch IDs and whether an exact source replay was detected. When supplied, the source name and normalized watermark are recorded in ETL history; the source_checkpoints table exposes the latest successful cursor per source.
 
 ## Forecasting methodology
 
@@ -141,7 +143,7 @@ The lowest-WAPE model is selected independently per product, with Croston/SBA co
 - **Annual holding-cost estimate** = current inventory value × assumed annual holding-cost rate (25% by default).
 - **Stockout exposure proxy** = recent average daily gross margin × 7 days when stock is below the 30-day target. This is an at-risk estimate, not booked lost sales.
 
-All monetary values are in fictional RUB. Thresholds and service levels are demo assumptions, not procurement advice.
+All monetary values are in fictional RUB. Thresholds and service levels are demo assumptions, not procurement advice. The [full KPI catalogue](docs/reconciliation_and_kpi_methodology.md) lists calculation scopes and caveats for the dashboard's derived measures.
 
 ## PostgreSQL
 
