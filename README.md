@@ -37,6 +37,10 @@ smartstock history --limit 20
 # Inspect one run or one source:
 smartstock history --run-id YOUR_ETL_RUN_UUID
 smartstock history --source 1c_ut
+# Create a verified database backup at a new path:
+smartstock db-backup --output backups/smartstock.sqlite.backup
+# Restore the configured database only with explicit replacement approval:
+smartstock db-restore --backup backups/smartstock.sqlite.backup --replace-existing
 # Record the source cursor covered by this completed export:
 python -m smartstock.cli run --source-name 1c_ut --watermark 2026-12-04T20:00:00Z
 ```
@@ -102,7 +106,8 @@ The diagram is a high-level view of the current reproducible portfolio pipeline;
 - Alembic-managed source and analytical schemas with workload-oriented indexes; derived refreshes preserve table DDL and replace rows transactionally.
 - Historical analytics snapshots for replenishment, procurement decisions, inventory priority and ABC/XYZ classification; immutable forecast vintages by ETL run with realized accuracy by horizon; same-date reruns are idempotent and later snapshot dates preserve prior planning states. Forecast-vs-actual view aggregates gross SALE demand and excludes returns. See [historical analytics](docs/historical_analytics.md).
 - Power BI semantic views plus a conformed star-schema layer: `vw_dim_product`, `vw_dim_warehouse`, `vw_dim_supplier`, `vw_dim_date` and `vw_star_fact_*` views expose stable dimension keys and explicit fact grains. See [Power BI star schema](docs/power_bi_star_schema.md) for relationships, measures and refresh guidance.
-- CLI recovery: restore an archived batch with `python -m smartstock.cli restore --batch-id <BATCH_UUID>`; the full batch is verified before writes, symbolic-link destinations are rejected, conflicting files are never overwritten, and newly created files are rolled back if a restore write fails.
+- CLI recovery: restore an archived source batch with `python -m smartstock.cli restore --batch-id <BATCH_UUID>`; the full batch is verified before writes, symbolic-link destinations are rejected, conflicting files are never overwritten, and newly created files are rolled back if a restore write fails.
+- Database recovery: `smartstock db-backup --output <NEW_FILE>` creates a verified SQLite snapshot or PostgreSQL custom-format dump without overwriting an existing file; `smartstock db-restore --backup <FILE>` verifies the archive and requires `--replace-existing` before modifying an existing database. See [database backup and restore runbook](docs/database_backup_restore.md).
 - 1C query templates for sales, returns, products and warehouses, plus a detailed exchange contract and SKD guide.
 - Pytest tests, SQLite/PostgreSQL integration coverage and GitHub Actions CI.
 
@@ -140,7 +145,7 @@ All monetary values are in fictional RUB. Thresholds and service levels are demo
 
 ## PostgreSQL
 
-Create a database, then set for example:
+Create a database, install PostgreSQL client tools (`pg_dump` and `pg_restore`) on the machine running the CLI, then set for example:
 
 ```bash
 DATABASE_URL=postgresql+psycopg://smartstock:change_me@localhost:5432/smartstock
@@ -164,7 +169,7 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 
 1. Replace example metadata references with the actual target 1C configuration and verify totals against standard reports.
 2. Connect a configuration-specific 1C extractor that reads from the previous checkpoint minus an overlap window through a captured upper bound, emits a complete manifest, and advances the cursor only after successful load. The current CLI records a cursor for a delivered extract; it does not itself query 1C or filter source rows incrementally.
-3. Add deployment-grade retention and repeatable SQLite/PostgreSQL database backup/restore drills for the now-versioned source and analytical tables.
+3. Define encrypted off-site backup retention, PostgreSQL WAL/PITR, monitoring and operational access controls before using real business data.
 4. Add configurable archive retention, external object storage for large extracts, and access controls before production use.
 5. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
 6. Add contract tests and reconciliation against a real 1C configuration.
