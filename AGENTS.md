@@ -16,6 +16,7 @@ Read this guide before editing code. The repository is a synthetic ERP/data-engi
 - Python package: `src/smartstock/`.
 - ETL: `etl.py`; data-quality rules: `data_quality.py`.
 - Persistence, migrations, source archive, batches, checkpoints and idempotent upserts: `storage.py`, Alembic `migrations/`.
+- Database-level backup/restore and format verification: `database_backup.py`; operator commands live in `cli.py`.
 - Analytics: inventory, inventory economics/priority, procurement, segmentation, forecasting and historical analytics modules.
 - Dashboard: root `app.py` (Streamlit); SQL/BI contracts: `sql/` and `docs/power_bi_star_schema.md`.
 
@@ -41,7 +42,8 @@ For PostgreSQL, set `DATABASE_URL` using `.env.example`; never commit credential
 
 - Demo company, sales, product and financial records are synthetic. Do not add real 1C exports, taxpayer IDs or customer data.
 - Preserve business keys and idempotent upserts. Repeated source deliveries must not silently duplicate facts.
-- Raw archive content is immutable and SHA-256 verified. Restore must not overwrite user files or follow symlinks.
+- Raw archive content is immutable and SHA-256 verified. Source-batch restore must not overwrite user files or follow symlinks.
+- Database backup must be verified before publication, must never overwrite an existing backup file, and database restore must require explicit confirmation before replacing an existing target. PostgreSQL uses `pg_dump`/`pg_restore`; SQLite uses the online backup API.
 - Watermarks are timezone-aware, normalized to UTC and monotonic. Failed loads must not advance the checkpoint.
 - Source load + derived refresh is transactional; batch registration/audit and checkpoint commits are separate by design. Document replay/recovery behavior.
 - Returns remain signed for financial reporting but are excluded from gross demand forecasting/replenishment where the domain contract says so.
