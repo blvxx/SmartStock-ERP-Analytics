@@ -75,6 +75,7 @@ ETL_RUNS = Table(
     Column("source_name", String(128)),
     Column("source_watermark", String(64)),
     Column("schema_drift", JSON),
+    Column("reconciliation", JSON),
 )
 SOURCE_CHECKPOINTS = Table(
     "source_checkpoints", AUDIT_METADATA,
@@ -625,6 +626,7 @@ def finish_etl_run(
         "open_purchase_order_lines": metrics.get("open_purchase_order_lines"),
         "error_message": error_message[:2000] if error_message else None,
         "schema_drift": metrics.get("schema_drift"),
+        "reconciliation": metrics.get("reconciliation"),
     }
     with engine.begin() as conn:
         ETL_RUNS.create(conn, checkfirst=True)
