@@ -9,7 +9,7 @@ This runbook covers the **database** used by the analytics pipeline. It is separ
 | SQLite | Consistent SQLite database snapshot | `PRAGMA quick_check` |
 | PostgreSQL | Custom-format `pg_dump` archive | `pg_restore --list` |
 
-SQLite uses Python's built-in online backup API. It snapshots committed state and works with databases using WAL mode; it does not copy an open database file byte-for-byte. PostgreSQL uses the `pg_dump` and `pg_restore` client programs, which must be installed and available on `PATH`. Use client tools from the same major PostgreSQL version as the target server (the CI recovery drill pins both to PostgreSQL 16).
+SQLite uses Python's built-in online backup API. It snapshots committed state and works with databases using WAL mode; it does not copy an open database file byte-for-byte. PostgreSQL uses the `pg_dump` and `pg_restore` client programs, which must be installed and available on `PATH`. Use client tools from the same major PostgreSQL version as the target server (the CI recovery drill uses PostgreSQL 18 for both the service and client).
 
 Every backup is written to a new file. Existing backup files and symbolic-link paths are rejected rather than overwritten. The destination is published only after the backup passes its format-specific verification.
 
