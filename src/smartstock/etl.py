@@ -15,7 +15,7 @@ from .inventory import build_replenishment
 from .inventory_economics import build_inventory_economics
 from .inventory_priority import build_inventory_priority
 from .procurement import build_procurement_plan, TERM_COLUMNS, OPEN_ORDER_COLUMNS
-from .schema_drift import inspect_source_schema
+from .schema_drift import inspect_source_schema, project_source_columns
 from .metrics import add_sales_metrics
 from .segmentation import build_abc_xyz
 from .storage import (
@@ -122,6 +122,15 @@ def run_etl(
         if "open_purchase_orders.csv" in present_files:
             schema_frames["open_purchase_orders.csv"] = raw_open_orders
         schema_drift = inspect_source_schema(schema_frames)
+
+        # Keep additive source fields in the immutable batch archive and drift
+        # report, but only pass contract-owned columns to versioned SQL tables.
+        raw_sales = project_source_columns("sales.csv", raw_sales)
+        raw_products = project_source_columns("products.csv", raw_products)
+        raw_warehouses = project_source_columns("warehouses.csv", raw_warehouses)
+        raw_inventory = project_source_columns("inventory.csv", raw_inventory)
+        raw_supplier_terms = project_source_columns("supplier_terms.csv", raw_supplier_terms)
+        raw_open_orders = project_source_columns("open_purchase_orders.csv", raw_open_orders)
 
         sales, sales_rejects = validate_sales(raw_sales)
         products, product_rejects = validate_products(raw_products)
