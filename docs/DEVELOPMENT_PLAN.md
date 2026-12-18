@@ -11,6 +11,7 @@
 - [x] Reject symbolic-link and non-file destinations; create files exclusively and roll back files created by a failed restore.
 - [x] Add failure-injection tests for partial restore and corrupted archive payloads.
 - [x] Add an end-to-end CLI restore test that verifies exact restored bytes and batch-specific output.
+- [x] Reject product rows with blank category or unit attributes and cover whitespace-only values in ETL regression tests.
 - [x] Add a failure-injection test proving a failed ETL write rolls back accepted source rows and derived marts.
 - [x] Verify that the failed ETL run remains auditable and the accepted source checkpoint does not advance.
 - [ ] Document and exercise database backup/restore drills separately for SQLite and PostgreSQL.
