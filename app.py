@@ -1,10 +1,13 @@
 from __future__ import annotations
+import json
 import streamlit as st
 import pandas as pd
 import plotly.express as px
 from smartstock.config import DATA_DIR,DATABASE_URL
 from smartstock.demo_data import generate_demo_data
 from smartstock.etl import run_etl
+from smartstock.kpi_catalog import KPI_CATALOG
+from smartstock.operations import list_etl_run_summaries
 from smartstock.procurement import build_procurement_plan
 from smartstock.scenarios import run_procurement_scenarios
 from smartstock.storage import get_engine,read_source_archive_manifest,read_table,upgrade_schema
@@ -20,6 +23,7 @@ with st.sidebar:
         if not (DATA_DIR/"sales.csv").exists(): generate_demo_data(DATA_DIR)
         st.session_state["etl_result"]=run_etl(DATA_DIR,DATABASE_URL); st.success("ETL завершен")
     st.caption("БД: "+("SQLite" if DATABASE_URL.startswith("sqlite") else "PostgreSQL"))
+    active_view = st.radio("Раздел", ["Дашборд", "Сверка и методология"], index=0)
 try:
     upgrade_schema(DATABASE_URL)
     engine=get_engine(DATABASE_URL)
@@ -33,8 +37,104 @@ try:
     stored_procurement_plan=read_table(engine,"procurement_plan")
     forecasts=read_table(engine,"demand_forecasts")
     evaluation=read_table(engine,"forecast_evaluation")
+    latest_runs=list_etl_run_summaries(engine,limit=1)["runs"]
 except Exception:
     st.info("Данные пока не загружены. Нажми «Сгенерировать демоданные», затем «Запустить ETL»."); st.stop()
+
+if active_view == "Сверка и методология":
+    st.header("Сверка ETL")
+    st.caption("Баланс строится по обязательным исходным сущностям: продажи, товары, склады и остатки. Закупочные файлы показаны отдельно, поскольку для них нет построчного журнала отклонений.")
+
+    latest_run = latest_runs[0] if latest_runs else None
+    if latest_run is None:
+        st.info("ETL-запусков пока нет. Сгенерируй демоданные и запусти ETL.")
+    else:
+        st.caption(
+            f"Последний запуск: {latest_run['status']} • "
+            f"{latest_run['started_at']} • run_id: {latest_run['run_id']}"
+        )
+        reconciliation = latest_run.get("reconciliation")
+        if isinstance(reconciliation, str):
+            try:
+                reconciliation = json.loads(reconciliation)
+            except json.JSONDecodeError:
+                reconciliation = None
+
+        if not reconciliation:
+            st.warning("Для последнего запуска подробная сверка не сохранена. Старые запуски до миграции 0017 не содержат этого снимка; запуск с актуальной версией ETL создаст его.")
+        else:
+            totals = reconciliation["summary"]
+            if totals["balanced"]:
+                st.success("Баланс сходится: источник = принято + отклонено.")
+            else:
+                st.error(
+                    f"Баланс не сходится: осталось неучтённых строк — "
+                    f"{totals['unaccounted_rows']:,}."
+                )
+
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Строк источника", f"{totals['source_rows']:,}")
+            m2.metric("Принято", f"{totals['accepted_rows']:,}")
+            m3.metric("Отклонено", f"{totals['rejected_rows']:,}")
+            m4.metric("Не распределено", f"{totals['unaccounted_rows']:,}")
+
+            entity_labels = {
+                "sales": "Продажи",
+                "products": "Товары",
+                "warehouses": "Склады",
+                "inventory": "Остатки",
+            }
+            entity_rows = []
+            for key, row in reconciliation.get("entities", {}).items():
+                entity_rows.append({
+                    "Источник": entity_labels.get(key, key),
+                    "Получено": row["source_rows"],
+                    "Принято": row["accepted_rows"],
+                    "Отклонено проверкой": row["validation_rejected_rows"],
+                    "Отклонено по ссылкам": row["reference_rejected_rows"],
+                    "Всего отклонено": row["rejected_rows"],
+                    "Не учтено": row["unaccounted_rows"],
+                    "Баланс": "OK" if row["balanced"] else "Ошибка",
+                })
+            st.subheader("Баланс по сущностям")
+            st.dataframe(pd.DataFrame(entity_rows), use_container_width=True, hide_index=True)
+
+            optional_inputs = reconciliation.get("optional_inputs", {})
+            if optional_inputs:
+                st.subheader("Дополнительные закупочные файлы")
+                optional_rows = [
+                    {
+                        "Файл": filename,
+                        "Прочитано строк": row["rows_read"],
+                        "В основном балансе": "Нет",
+                        "Построчные отказы": "Не ведутся",
+                    }
+                    for filename, row in optional_inputs.items()
+                ]
+                st.dataframe(pd.DataFrame(optional_rows), use_container_width=True, hide_index=True)
+                st.caption(
+                    "Ошибки правил поставщиков и открытых заказов приводят к отказу всего ETL-запуска; "
+                    "они пока не записываются как отдельные отклонённые строки."
+                )
+
+    st.divider()
+    st.header("Методология KPI")
+    st.caption("Формулы ниже соответствуют расчётам в Python-модулях проекта. Допущения и ограничения указаны рядом.")
+    kpi_frame = pd.DataFrame(KPI_CATALOG)
+    st.dataframe(
+        kpi_frame,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "category": st.column_config.TextColumn("Раздел"),
+            "name": st.column_config.TextColumn("Показатель"),
+            "formula": st.column_config.TextColumn("Формула", width="large"),
+            "scope": st.column_config.TextColumn("Область расчёта", width="large"),
+            "notes": st.column_config.TextColumn("Оговорки", width="large"),
+        },
+    )
+    st.stop()
+
 if sales.empty:
     st.warning("Нет строк продаж для отображения."); st.stop()
 sales["date"]=pd.to_datetime(sales["date"])
