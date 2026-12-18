@@ -20,6 +20,8 @@ All identifiers and values are synthetic. CSV files are the portable integration
 
 `product_id, product_name, category, unit, unit_cost, lead_time_days`.
 
+All six fields are required; `product_id`, `product_name`, `category` and `unit` must be non-empty after trimming whitespace. Numeric fields must be finite, and `unit_cost` / `lead_time_days` must satisfy the ETL validation rules.
+
 **Business key:** `product_id`. Re-import updates changed attributes. Absence from a later extract does not currently delete a previously loaded product.
 
 ## warehouses.csv
