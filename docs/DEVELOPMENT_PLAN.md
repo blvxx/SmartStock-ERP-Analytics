@@ -21,7 +21,7 @@
 - [ ] Add a single documented bootstrap command/script for fresh environments.
 - [x] Add a bounded ETL run summary CLI with source batch/replay metadata, checkpoint state, row-quality counts, output counts, errors and duration.
 - [x] Add schema-drift reporting for missing required fields, additive unconsumed columns and incompatible types; persist it on successful and failed ETL runs and expose it in history.
-- [ ] Add a reconciliation page/table that explains accepted/rejected rows and all KPI formulas.
+- [x] Add a persisted per-entity ETL row balance and Streamlit reconciliation/KPI methodology page; keep optional procurement inputs outside the core balance until row-level reject reporting is implemented.
 - [ ] Add small, representative fixture datasets to test empty, malformed and high-volume boundaries.
 
 ## P2 — source integration contract
