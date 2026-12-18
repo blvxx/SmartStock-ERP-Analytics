@@ -14,7 +14,7 @@
 - [x] Reject product rows with blank category or unit attributes and cover whitespace-only values in ETL regression tests.
 - [x] Add a failure-injection test proving a failed ETL write rolls back accepted source rows and derived marts.
 - [x] Verify that the failed ETL run remains auditable and the accepted source checkpoint does not advance.
-- [ ] Document and exercise database backup/restore drills separately for SQLite and PostgreSQL.
+- [x] Add SQLite online backups with integrity checks and PostgreSQL custom-format archives verified by `pg_restore --list`; require `--replace-existing` for database restore and exercise isolated restore drills for both engines in CI.
 
 ## P1 — make the pipeline easier to operate
 
