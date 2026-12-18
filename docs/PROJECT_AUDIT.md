@@ -21,6 +21,7 @@ A synthetic end-to-end ERP analytics pipeline: CSV export contract → Python ET
 - Product master validation now rejects blank/whitespace-only category and unit values instead of allowing incomplete dimensions into analytics.
 - ETL now records per-file schema drift for missing required columns, additive source columns and incompatible observed types. The report is persisted on successful and failed runs and exposed by `smartstock history`.
 - Database-level backup/restore is now supported for SQLite and PostgreSQL: online SQLite snapshots are integrity-checked; PostgreSQL custom-format dumps are inspected with `pg_restore --list`; existing targets require explicit replacement approval; local dump artifacts are ignored by Git.
+- ETL persists a per-entity row reconciliation for required sources, distinguishing field/value validation rejects from unknown product/warehouse references; the Streamlit methodology page exposes this balance and a shared KPI catalogue.
 - Additive columns remain in the immutable raw archive but are projected out before writes to versioned analytical tables; drift metadata contains no cell values.
 
 ## Gaps and risks
@@ -37,9 +38,9 @@ A synthetic end-to-end ERP analytics pipeline: CSV export contract → Python ET
 - Atomic, rollback-safe source-batch restore with whole-batch preflight and safe destination handling.
 - CLI restore integration test verifies exact bytes in a batch-specific directory.
 - Failure-injection ETL test verifies source rows/marts roll back and checkpoints remain unchanged.
-- Python CI covers database integration and ETL smoke workflows; the updated workflow adds isolated SQLite and PostgreSQL backup/restore drills.
+- Python CI covers database integration and ETL smoke workflows; the updated workflow adds isolated SQLite and PostgreSQL backup/restore drills. Reconciliation has deterministic unit and ETL integration coverage.
 - Added repository-specific agent instructions and a staged roadmap.
 
 ## Next focus
 
-Make one configuration-specific 1C source contract executable, then add reconciliation fixtures and a KPI reconciliation view. Keep the product described as a synthetic pipeline until that real integration is validated.
+Make the optional procurement files expose row-level reject counts, then add reconciliation against a named 1C standard report and a configuration-specific source contract. The dashboard balance is an internal ETL check, not an external 1C reconciliation.
