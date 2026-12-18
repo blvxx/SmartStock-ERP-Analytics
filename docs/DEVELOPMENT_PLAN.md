@@ -1,6 +1,6 @@
 # SmartStock ERP Analytics — development plan
 
-**Plan date:** 2026-12-17  
+**Plan date:** 2026-12-18  
 **Product boundary:** synthetic portfolio pipeline. Keep production integrations explicitly out of scope until there is a real configuration, data contract and test environment.
 
 ## P0 — recovery and integrity
