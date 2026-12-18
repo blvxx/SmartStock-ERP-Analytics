@@ -74,7 +74,9 @@ def _publish_without_overwrite(temporary: Path, destination: Path) -> None:
 
 
 def _sync_file(path: Path) -> None:
-    with path.open("rb") as stream:
+    # fsync requires a writable descriptor on some platforms.
+    with path.open("rb+") as stream:
+        stream.flush()
         os.fsync(stream.fileno())
 
 
