@@ -404,6 +404,16 @@ def restore_source_batch(engine: Engine, batch_id: str, target_dir: Path) -> lis
             raise ValueError(f"Archived source payload failed integrity check: {file_name}")
         verified.append((file_name, content, digest))
 
+    # Do not let a caller redirect the restore through a symlinked target
+    # directory or any existing parent component. Resolve only after building
+    # the lexical absolute path so the comparison detects every symlink hop.
+    requested_target = Path(os.path.abspath(Path(target_dir)))
+    resolved_target = requested_target.resolve(strict=False)
+    if os.path.normcase(str(resolved_target)) != os.path.normcase(str(requested_target)):
+        raise ValueError(
+            f"Restore destination path must not contain symbolic links: {requested_target}"
+        )
+    target_dir = requested_target
     target_dir.mkdir(parents=True, exist_ok=True)
     pending: list[tuple[Path, bytes]] = []
     for file_name, content, _digest in verified:
