@@ -9,3 +9,10 @@ data/raw/*.csv
 data/processed/
 .streamlit/secrets.toml
 .DS_Store
+
+# Database backups may contain business data; keep local dumps out of Git.
+/backups/
+*.backup
+*.dump
+*.sqlite
+*.sqlite3
