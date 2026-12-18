@@ -145,10 +145,17 @@ def test_dimension_and_inventory_validators_reject_bad_source_rows():
         {"product_id": "P1", "product_name": "Товар", "category": "Категория", "unit": "шт", "unit_cost": 10, "lead_time_days": 5},
         {"product_id": "P1", "product_name": "Дубликат", "category": "Категория", "unit": "шт", "unit_cost": 10, "lead_time_days": 5},
         {"product_id": "P2", "product_name": "Ошибка", "category": "Категория", "unit": "шт", "unit_cost": -1, "lead_time_days": 5},
+        {"product_id": "P3", "product_name": "Без категории", "category": "   ", "unit": "шт", "unit_cost": 10, "lead_time_days": 5},
+        {"product_id": "P4", "product_name": "Без единицы", "category": "Категория", "unit": "", "unit_cost": 10, "lead_time_days": 5},
     ])
     accepted_products, rejected_products = validate_products(products)
     assert accepted_products["product_id"].tolist() == ["P1"]
-    assert set(rejected_products["reject_reason"]) == {"duplicate_product_id", "negative_unit_cost"}
+    assert set(rejected_products["reject_reason"]) == {
+        "duplicate_product_id",
+        "negative_unit_cost",
+        "missing_product_category",
+        "missing_product_unit",
+    }
 
     warehouses = pd.DataFrame([
         {"warehouse_id": "W1", "warehouse_name": "Склад"},
