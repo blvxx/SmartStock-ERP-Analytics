@@ -385,6 +385,10 @@ def test_failed_etl_persists_missing_required_schema_drift(tmp_path: Path):
         failed = read_table(engine, "etl_runs").iloc[0]
         assert failed["status"] == "failed"
         drift = failed["schema_drift"]
+        if isinstance(drift, str):
+            import json
+
+            drift = json.loads(drift)
         assert drift["files"]["products.csv"]["status"] == "drift"
         assert drift["files"]["products.csv"]["missing_required_columns"] == [
             "category"
