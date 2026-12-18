@@ -16,6 +16,7 @@ from .inventory_economics import build_inventory_economics
 from .inventory_priority import build_inventory_priority
 from .procurement import build_procurement_plan, TERM_COLUMNS, OPEN_ORDER_COLUMNS
 from .schema_drift import inspect_source_schema, project_source_columns
+from .reconciliation import build_row_reconciliation
 from .metrics import add_sales_metrics
 from .segmentation import build_abc_xyz
 from .storage import (
@@ -82,6 +83,7 @@ def run_etl(
         source_watermark=normalized_watermark,
     )
     schema_drift = None
+    reconciliation = None
     try:
         missing = [item["file"] for item in source_manifest if item.get("status") == "missing" and item["file"] in required]
         if missing:
@@ -143,6 +145,35 @@ def run_etl(
         inventory_ref_rejects = validate_inventory_references(inventory, products, warehouses)
         if not inventory_ref_rejects.empty:
             inventory = inventory.drop(index=inventory_ref_rejects.index)
+
+        reconciliation = build_row_reconciliation(
+            source_rows={
+                "sales": len(raw_sales),
+                "products": len(raw_products),
+                "warehouses": len(raw_warehouses),
+                "inventory": len(raw_inventory),
+            },
+            accepted_rows={
+                "sales": len(sales),
+                "products": len(products),
+                "warehouses": len(warehouses),
+                "inventory": len(inventory),
+            },
+            validation_rejected_rows={
+                "sales": len(sales_rejects),
+                "products": len(product_rejects),
+                "warehouses": len(warehouse_rejects),
+                "inventory": len(inventory_rejects),
+            },
+            reference_rejected_rows={
+                "sales": len(sales_ref_rejects),
+                "inventory": len(inventory_ref_rejects),
+            },
+            optional_inputs={
+                "supplier_terms.csv": len(raw_supplier_terms),
+                "open_purchase_orders.csv": len(raw_open_orders),
+            },
+        )
 
         rejects = pd.concat([
             _tag_rejects(sales_rejects, "sales"),
@@ -252,6 +283,7 @@ def run_etl(
             "source_watermark": normalized_watermark,
             "checkpoint_advanced": checkpoint["advanced"] if checkpoint else False,
             "schema_drift": schema_drift,
+            "reconciliation": reconciliation,
         }
         finish_etl_run(engine, run_id, "success", metrics=metrics)
         return metrics
@@ -260,7 +292,7 @@ def run_etl(
             engine,
             run_id,
             "failed",
-            metrics={"schema_drift": schema_drift},
+            metrics={"schema_drift": schema_drift, "reconciliation": reconciliation},
             error_message=f"{type(exc).__name__}: {exc}",
         )
         raise
