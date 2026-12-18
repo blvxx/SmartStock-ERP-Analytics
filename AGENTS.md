@@ -15,7 +15,8 @@ Read this guide before editing code. The repository is a synthetic ERP/data-engi
 
 - Python package: `src/smartstock/`.
 - ETL: `etl.py`; data-quality rules: `data_quality.py`.
-- Persistence, migrations, source archive, batches, checkpoints and idempotent upserts: `storage.py`, Alembic `migrations/`.
+- Persistence, migrations, source archive, batches, checkpoints, per-run reconciliation snapshots and idempotent upserts: `storage.py`, Alembic `migrations/`.
+- Per-entity count balance: `reconciliation.py`; shared dashboard KPI definitions: `kpi_catalog.py`.
 - Database-level backup/restore and format verification: `database_backup.py`; operator commands live in `cli.py`.
 - Analytics: inventory, inventory economics/priority, procurement, segmentation, forecasting and historical analytics modules.
 - Dashboard: root `app.py` (Streamlit); SQL/BI contracts: `sql/` and `docs/power_bi_star_schema.md`.
@@ -55,6 +56,6 @@ For PostgreSQL, set `DATABASE_URL` using `.env.example`; never commit credential
 - Add deterministic tests for positive, negative, boundary, replay and failure paths.
 - Avoid changing both source schema and business semantics in one unreviewable patch.
 - Keep SQL identifiers allow-listed; parameterize values.
-- Preserve provenance and explain the meaning/limits of every KPI.
-- Update data dictionary, architecture and README whenever a public data contract changes.
+- Preserve provenance and explain the meaning/limits of every KPI. Keep the four-entity row balance separate from optional procurement inputs unless row-level rejects are captured for them.
+- Update data dictionary, architecture and README whenever a public data contract changes. If reconciliation logic changes, update deterministic balance tests and the KPI/methodology page.
 - Never claim production readiness, forecast accuracy, live ERP access or BI deployment without evidence.
