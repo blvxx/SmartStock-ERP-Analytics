@@ -82,6 +82,51 @@ def test_history_command_reports_batch_checkpoint_counts_and_duration(
     assert run["batch"]["files"]
 
 
+def test_history_command_distinguishes_exact_replay_from_checkpoint_advance(
+    tmp_path, monkeypatch, capsys
+):
+    import json
+
+    import pytest
+
+    from smartstock.demo_data import generate_demo_data
+    from smartstock.etl import run_etl
+
+    data_dir = tmp_path / "replay"
+    generate_demo_data(data_dir, seed=62, months=3)
+    database_url = f"sqlite:///{tmp_path / 'history-replay.db'}"
+    first = run_etl(
+        data_dir,
+        database_url,
+        source_name="1c_ut",
+        watermark="2026-12-18T10:00:00Z",
+    )
+    replay = run_etl(
+        data_dir,
+        database_url,
+        source_name="1c_ut",
+        watermark="2026-12-18T10:00:00+00:00",
+    )
+    assert first["checkpoint_advanced"] is True
+    assert replay["duplicate_delivery"] is True
+    assert replay["checkpoint_advanced"] is False
+
+    monkeypatch.setattr(cli, "DATABASE_URL", database_url)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["smartstock", "history", "--run-id", replay["run_id"]],
+    )
+    cli.main()
+
+    result = json.loads(capsys.readouterr().out)
+    run = result["runs"][0]
+    assert run["batch"]["duplicate_delivery"] is True
+    assert run["batch"]["delivery_count"] == 2
+    assert run["source"]["requested_watermark"] == run["source"]["current_checkpoint"]
+    assert run["source"]["checkpoint_status"] == "already_at_or_beyond"
+
+
 def test_history_command_rejects_out_of_range_limit(monkeypatch):
     import pytest
 
