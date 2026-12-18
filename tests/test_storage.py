@@ -413,6 +413,51 @@ def test_source_batch_restore_rejects_dangling_symlink(tmp_path):
         engine.dispose()
 
 
+def test_source_batch_restore_rejects_symlinked_target_directory(tmp_path):
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        source_dir = tmp_path / "source"
+        batch_id = _archive_test_batch(
+            engine,
+            source_dir,
+            {"sales.csv": b"id,value\\n1,ok\\n"},
+        )
+        outside_dir = tmp_path / "outside"
+        outside_dir.mkdir()
+        target_link = tmp_path / "restore-link"
+        target_link.symlink_to(outside_dir, target_is_directory=True)
+
+        with pytest.raises(ValueError, match="must not contain symbolic links"):
+            restore_source_batch(engine, batch_id, target_link)
+
+        assert list(outside_dir.iterdir()) == []
+    finally:
+        engine.dispose()
+
+
+def test_source_batch_restore_rejects_symlinked_parent_directory(tmp_path):
+    engine = get_engine("sqlite:///:memory:")
+    try:
+        source_dir = tmp_path / "source"
+        batch_id = _archive_test_batch(
+            engine,
+            source_dir,
+            {"sales.csv": b"id,value\\n1,ok\\n"},
+        )
+        outside_dir = tmp_path / "outside"
+        outside_dir.mkdir()
+        parent_link = tmp_path / "parent-link"
+        parent_link.symlink_to(outside_dir, target_is_directory=True)
+        target_dir = parent_link / "restore"
+
+        with pytest.raises(ValueError, match="must not contain symbolic links"):
+            restore_source_batch(engine, batch_id, target_dir)
+
+        assert list(outside_dir.iterdir()) == []
+    finally:
+        engine.dispose()
+
+
 def test_source_batch_restore_rolls_back_files_when_a_write_fails(tmp_path, monkeypatch):
     engine = get_engine("sqlite:///:memory:")
     try:
