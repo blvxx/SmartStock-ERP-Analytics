@@ -87,8 +87,6 @@ def test_history_command_distinguishes_exact_replay_from_checkpoint_advance(
 ):
     import json
 
-    import pytest
-
     from smartstock.demo_data import generate_demo_data
     from smartstock.etl import run_etl
 
