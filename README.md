@@ -77,7 +77,7 @@ The diagram is a high-level view of the current reproducible portfolio pipeline;
 ## Features
 
 - Deterministic synthetic ERP extracts (fixed random seed).
-- ETL with required-column checks, finite numeric validation, source-key validation, signed operation rules, reference integrity and reject reporting.
+- ETL with required-column and non-empty product-attribute checks, finite numeric validation, source-key validation, signed operation rules, reference integrity and reject reporting.
 - Idempotent source loads using database-enforced business keys and native SQLite/PostgreSQL upserts; repeat deliveries update existing rows.
 - Content-addressed source batch registry: canonical manifest SHA-256, stable batch ID, first/last-seen timestamps and delivery count.
 - Immutable raw source archive: exact CSV bytes are stored once per batch/file with SHA-256 and size metadata; ETL verifies the file has not changed between manifest calculation and archival. Archived payloads can be read back or restored by batch ID for reproducible investigation and reprocessing.
