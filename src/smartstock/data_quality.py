@@ -91,6 +91,8 @@ def validate_products(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     reasons = pd.Series("", index=data.index, dtype="string")
     _append_reason(reasons, data["product_id"].isna() | data["product_id"].eq(""), "missing_product_id")
     _append_reason(reasons, data["product_name"].isna() | data["product_name"].eq(""), "missing_product_name")
+    _append_reason(reasons, data["category"].isna() | data["category"].eq(""), "missing_product_category")
+    _append_reason(reasons, data["unit"].isna() | data["unit"].eq(""), "missing_product_unit")
     _append_reason(reasons, data["unit_cost"].isna() | ~np.isfinite(data["unit_cost"].to_numpy(dtype=float)), "invalid_unit_cost")
     _append_reason(reasons, data["unit_cost"].lt(0), "negative_unit_cost")
     _append_reason(reasons, data["lead_time_days"].isna() | ~np.isfinite(data["lead_time_days"].to_numpy(dtype=float)), "invalid_lead_time")
