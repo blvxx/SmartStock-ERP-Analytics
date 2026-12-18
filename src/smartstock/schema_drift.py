@@ -118,6 +118,20 @@ def _observed_type(series: pd.Series, expected_type: str) -> str:
     return "mixed"
 
 
+def project_source_columns(filename: str, frame: pd.DataFrame) -> pd.DataFrame:
+    """Keep only contract-owned columns for versioned analytical tables.
+
+    The immutable source-batch archive remains the complete record of the CSV,
+    including additive columns. This projection prevents an unreviewed source
+    addition from being inserted into a fixed database table.
+    """
+    contract = SOURCE_SCHEMAS.get(filename)
+    if contract is None:
+        raise ValueError(f"No source schema contract is defined for {filename!r}")
+    columns = [column for column in contract if column in frame.columns]
+    return frame.loc[:, columns].copy()
+
+
 def inspect_source_schema(frames: Mapping[str, pd.DataFrame]) -> dict[str, Any]:
     """Compare loaded source frames with the versioned input contract.
 
