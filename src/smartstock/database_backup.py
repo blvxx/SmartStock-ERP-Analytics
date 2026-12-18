@@ -217,11 +217,13 @@ def backup_database(database_url: str, destination: str | Path) -> dict[str, Any
             "size_bytes": target.stat().st_size,
             "verified": True,
         }
-    except Exception:
+    except Exception as exc:
         try:
             temporary.unlink()
         except FileNotFoundError:
             pass
+        if isinstance(exc, sqlite3.DatabaseError):
+            raise ValueError(f"SQLite backup failed: {exc}") from exc
         raise
 
 
