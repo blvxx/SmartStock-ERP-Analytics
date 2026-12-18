@@ -83,7 +83,7 @@ The diagram is a high-level view of the current reproducible portfolio pipeline;
 - Immutable raw source archive: exact CSV bytes are stored once per batch/file with SHA-256 and size metadata; ETL verifies the file has not changed between manifest calculation and archival. Archived payloads can be read back or restored by batch ID for reproducible investigation and reprocessing.
 - Exact replay detection: repeated deliveries of an unchanged set of input files are flagged in ETL history without creating duplicate batch records. Replays do not duplicate archived payloads.
 - Monotonic source checkpoints: an optional timezone-aware ISO-8601 watermark is recorded only after the data load succeeds; the checkpoint cannot move backwards, and failed loads do not advance it. Each source (for example, a named 1C export) has an independent cursor.
-- ETL run audit log with start/end status, row-count metrics, source file sizes and SHA-256 checksums, and captured failure messages.
+- ETL run audit log with start/end status, row-count metrics, source file sizes and SHA-256 checksums, captured failure messages, and privacy-safe source schema drift summaries (missing required columns, additive columns and incompatible types).
 - Transactional load batches: source upserts and derived mart rebuilds commit or roll back together.
 - Explicit treatment of returns: negative sales rows are retained for financial analysis, but returns are excluded from gross demand forecasting, replenishment demand and XYZ demand-variability calculations.
 - Data-quality checks across sales, returns, product/warehouse masters and stock snapshots: missing keys, invalid/non-finite values, signed-operation rules, duplicate business keys and unknown references.
@@ -164,7 +164,7 @@ The `1c/queries` folder contains BSL query examples for sales and stock balances
 
 1. Replace example metadata references with the actual target 1C configuration and verify totals against standard reports.
 2. Connect a configuration-specific 1C extractor that reads from the previous checkpoint minus an overlap window through a captured upper bound, emits a complete manifest, and advances the cursor only after successful load. The current CLI records a cursor for a delivered extract; it does not itself query 1C or filter source rows incrementally.
-3. Add deployment-grade retention, backup/restore and schema drift checks for the now-versioned source and analytical tables.
+3. Add deployment-grade retention and repeatable SQLite/PostgreSQL database backup/restore drills for the now-versioned source and analytical tables.
 4. Add configurable archive retention, external object storage for large extracts, and access controls before production use.
 5. Improve forecasting with intermittent-demand methods, seasonality diagnostics and prediction intervals.
 6. Add contract tests and reconciliation against a real 1C configuration.
