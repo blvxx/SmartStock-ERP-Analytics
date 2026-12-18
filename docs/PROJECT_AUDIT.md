@@ -16,7 +16,7 @@ A synthetic end-to-end ERP analytics pipeline: CSV export contract → Python ET
 - SQLite and PostgreSQL are both represented in tests/CI.
 - Forecasting uses time-aware backtesting rather than claiming accuracy from a single split.
 - Synthetic data and the absence of a live 1C connector are stated clearly.
-- Source-batch restore verifies the complete archive and target set before writing, rejects symlinks/non-file targets, uses exclusive creation, and rolls back partial output on failure.
+- Source-batch restore verifies the complete archive and target set before writing, rejects symlinks anywhere in the destination path (including target and parent directories) as well as symlink/non-file targets, uses exclusive creation, and rolls back partial output on failure.
 - Failure-injection tests prove that an ETL write failure does not replace accepted source data or derived marts, and does not advance the prior source checkpoint.
 - Product master validation now rejects blank/whitespace-only category and unit values instead of allowing incomplete dimensions into analytics.
 
