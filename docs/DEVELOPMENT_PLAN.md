@@ -8,7 +8,7 @@
 <badge>Completed in maintenance pass</badge>
 
 - [x] Make source-batch restore preflight the complete archive and all destination conflicts before writing.
-- [x] Reject symbolic-link and non-file destinations; create files exclusively and roll back files created by a failed restore.
+- [x] Reject symbolic links in the full restore destination path, including the target directory and parent components; reject symlink/non-file file targets, create files exclusively and roll back files created by a failed restore.
 - [x] Add failure-injection tests for partial restore and corrupted archive payloads.
 - [x] Add an end-to-end CLI restore test that verifies exact restored bytes and batch-specific output.
 - [x] Reject product rows with blank category or unit attributes and cover whitespace-only values in ETL regression tests.
