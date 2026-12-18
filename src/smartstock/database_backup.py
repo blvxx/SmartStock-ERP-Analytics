@@ -110,11 +110,14 @@ def _verify_sqlite_file(path: Path) -> None:
     _reject_symlink_components(path)
     if not path.is_file():
         raise FileNotFoundError(f"SQLite backup file does not exist: {path}")
-    connection = _sqlite_readonly_connection(path)
     try:
-        _quick_check(connection)
-    finally:
-        connection.close()
+        connection = _sqlite_readonly_connection(path)
+        try:
+            _quick_check(connection)
+        finally:
+            connection.close()
+    except sqlite3.DatabaseError as exc:
+        raise ValueError(f"SQLite backup is unreadable: {exc}") from exc
 
 
 def _postgres_connection(database_url: str) -> tuple[str, dict[str, str]]:
@@ -262,7 +265,7 @@ def restore_database(
             source.backup(destination, pages=256, sleep=0.1)
             destination.commit()
             _quick_check(destination)
-        except Exception:
+        except Exception as exc:
             if destination is not None:
                 destination.close()
                 destination = None
@@ -273,6 +276,8 @@ def restore_database(
                         target.unlink()
                 except FileNotFoundError:
                     pass
+            if isinstance(exc, sqlite3.DatabaseError):
+                raise ValueError(f"SQLite restore failed: {exc}") from exc
             raise
         finally:
             source.close()
