@@ -9,10 +9,10 @@
 - **Load semantics:** source entities use dialect-native SQLite/PostgreSQL upserts inside a transaction. Re-delivery updates matching business keys instead of inserting duplicates. Product and warehouse master data are merged; historical facts are not deleted when absent from a later file.
 - **Derived layer:** ABC/XYZ, replenishment and forecast tables are rebuilt from the accepted source set. These are analytical projections, not source-of-record entities.
 - **Transform:** signed returns are retained for financial reporting; forecasts, replenishment demand and XYZ variability use gross SALE demand only.
-- **Storage:** SQLAlchemy URL selects SQLite (local default) or PostgreSQL. Alembic versions the audit, source registry/archive, source entities and analytical marts. Source business keys are primary keys; source upserts are database-enforced. Derived refreshes use transactional delete-and-insert, preserving table DDL and indexes.
+- **Storage:** SQLAlchemy URL selects SQLite (local default) or PostgreSQL. Alembic versions the audit, source registry/archive, source entities and analytical marts. Source business keys are primary keys; source upserts are database-enforced. Derived refreshes use transactional delete-and-insert, preserving table DDL and indexes. Reconciliation snapshots are stored as JSON on each ETL run (revision `20261218_0017`).
 - **Database recovery:** `database_backup.py` uses SQLite's online backup API and `PRAGMA quick_check`, or PostgreSQL custom-format `pg_dump` archives verified by `pg_restore --list`. Backup files are never overwritten. Restoring an existing SQLite file or any PostgreSQL target requires explicit `--replace-existing`; PostgreSQL object cleanup and restore run in one transaction. See `docs/database_backup_restore.md`.
 - **Serving:** Streamlit reads persisted tables; Alembic revision `20261204_0007` publishes Power BI-friendly views: fact sales joined to product/warehouse labels, fact inventory with valuation, inventory economics, and product/warehouse dimensions. Views preserve a clean semantic boundary without copying source facts. Composite indexes cover sales date/product and warehouse/date filters, inventory latest-snapshot access, replenishment risk filters, forecast timelines and reject-source drilldowns.
-- **Auditability:** every ETL execution records status, timestamps, row counts, source batch ID, replay flag, input file sizes and SHA-256 hashes; failures are persisted with a bounded error message. Original bytes can be retrieved by batch ID for investigation or deterministic reprocessing.
+- **Auditability:** every ETL execution records status, timestamps, sales-only legacy counters, per-entity reconciliation counts, source batch ID, replay flag, input file sizes and SHA-256 hashes; failures are persisted with a bounded error message. The four required entities reconcile source rows to accepted plus validation/reference rejects; optional procurement-file counts stay outside that core balance. Original bytes can be retrieved by batch ID for investigation or deterministic reprocessing.
 - **Reliability:** deterministic synthetic data, unit tests, SQLite round-trip tests, PostgreSQL service integration tests and GitHub Actions.
 
 ## Transaction boundary
@@ -28,6 +28,8 @@ sales-row acceptance, aggregate rejected rows, source schema drift and output co
 limits results to 100 runs. `sales_source_rows` and `sales_accepted_rows` are explicitly
 sales-only; `all_entity_rejected_rows` aggregates rejects from sales, products, warehouses
 and inventory, so the two groups are not presented as a single reconciliation equation. Schema drift distinguishes missing required columns, additive columns not yet consumed by the ETL contract, and incompatible types. The complete raw CSV remains in the immutable source archive; only contract-owned columns are passed to versioned SQL tables.
+
+The Streamlit **Сверка и методология** page displays the latest persisted row balance and the shared KPI catalogue. This is an internal consistency check of the loaded extract, not a reconciliation against an external 1C standard report.
 
 ## Production gaps
 
