@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
 
 
 def _absolute_path(value: str | Path) -> Path:
@@ -123,9 +123,14 @@ def _postgres_connection(database_url: str) -> tuple[str, dict[str, str]]:
         raise ValueError("A PostgreSQL DATABASE_URL is required")
     query: dict[str, Any] = dict(url.query)
     query.pop("password", None)
-    safe_url = url.set(
+    # URL.set(password=None) preserves an existing password; rebuild the DSN
+    # so the secret is not present in the child process command-line arguments.
+    safe_url = URL.create(
         drivername="postgresql",
-        password=None,
+        username=url.username,
+        host=url.host,
+        port=url.port,
+        database=url.database,
         query=query,
     ).render_as_string(hide_password=False)
     environment = os.environ.copy()
