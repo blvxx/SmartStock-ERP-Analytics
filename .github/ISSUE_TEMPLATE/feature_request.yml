@@ -1,0 +1,23 @@
+name: Feature request
+description: Propose an analytics or data-pipeline capability.
+title: "[FEATURE] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and intended user
+    validations:
+      required: true
+  - type: textarea
+    id: contract
+    attributes:
+      label: Data contract, metric semantics and acceptance criteria
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Migration, privacy and operational risks
+    validations:
+      required: true

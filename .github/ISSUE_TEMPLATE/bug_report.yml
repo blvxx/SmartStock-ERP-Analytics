@@ -1,0 +1,38 @@
+name: Bug report
+description: Report a reproducible ETL, data-quality, database or analytics defect.
+title: "[BUG] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Source import / ETL
+        - Data quality / reconciliation
+        - SQLite / PostgreSQL storage
+        - Migrations / backup
+        - Analytics / forecasting
+        - Streamlit / SQL marts
+        - CI / documentation
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Observed and expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps using synthetic data
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Test output or safe sample
+      description: Do not include real ERP exports, credentials or customer data.
+    validations:
+      required: false
