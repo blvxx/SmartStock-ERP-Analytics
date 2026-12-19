@@ -54,8 +54,18 @@ jobs:
         run: python -m smartstock.cli migrate
       - name: Generate synthetic data
         run: python -m smartstock.cli generate
+      - name: Prepare machine-readable test report
+        run: mkdir -p test-results
       - name: Run unit and database integration tests
-        run: pytest -q
+        run: pytest -q --junitxml=test-results/smartstock-python-junit.xml
+      - name: Upload SmartStock test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartstock-python-junit
+          path: test-results/smartstock-python-junit.xml
+          if-no-files-found: warn
+          retention-days: 14
       - name: Run ETL smoke test (SQLite)
         run: python -m smartstock.cli run
       - name: Exercise SQLite database backup and restore
