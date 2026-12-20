@@ -81,18 +81,57 @@ def build_row_reconciliation(
 
     optional: dict[str, dict[str, Any]] = {}
     for filename, value in (optional_inputs or {}).items():
-        optional[filename] = {
-            "rows_read": _non_negative_count(value, f"{filename}.rows_read"),
-            "included_in_core_totals": False,
-            "row_level_reject_counts_available": False,
-            "validation_note": (
-                "Validated by procurement-plan rules; invalid input fails the ETL run "
-                "instead of producing row-level reject records."
-            ),
-        }
+        if isinstance(value, Mapping):
+            required_counts = {
+                "source_rows", "accepted_rows", "validation_rejected_rows", "rejected_by_reason"
+            }
+            missing = required_counts - set(value)
+            if missing:
+                raise ValueError(f"Missing optional input counts for {filename}: {sorted(missing)}")
+            source = _non_negative_count(value["source_rows"], f"{filename}.source_rows")
+            accepted = _non_negative_count(value["accepted_rows"], f"{filename}.accepted_rows")
+            validation_rejected = _non_negative_count(
+                value["validation_rejected_rows"], f"{filename}.validation_rejected_rows"
+            )
+            rejected_by_reason = value["rejected_by_reason"]
+            if not isinstance(rejected_by_reason, Mapping):
+                raise ValueError(f"{filename}.rejected_by_reason must be a mapping")
+            reason_counts = {
+                str(reason): _non_negative_count(count, f"{filename}.{reason}")
+                for reason, count in sorted(rejected_by_reason.items())
+            }
+            if any(not reason.strip() for reason in reason_counts):
+                raise ValueError(f"{filename}.rejected_by_reason keys must be non-empty")
+            unaccounted = source - accepted - validation_rejected
+            optional[filename] = {
+                "rows_read": source,
+                "source_rows": source,
+                "accepted_rows": accepted,
+                "validation_rejected_rows": validation_rejected,
+                "rejected_rows": validation_rejected,
+                "rejected_by_reason": reason_counts,
+                "unaccounted_rows": unaccounted,
+                "balanced": unaccounted == 0,
+                "included_in_core_totals": False,
+                "row_level_reject_counts_available": True,
+                "validation_note": (
+                    "Row rejection counts are grouped by reason code. Source cell values "
+                    "remain in the immutable batch archive and are not copied into this snapshot."
+                ),
+            }
+        else:
+            optional[filename] = {
+                "rows_read": _non_negative_count(value, f"{filename}.rows_read"),
+                "included_in_core_totals": False,
+                "row_level_reject_counts_available": False,
+                "validation_note": (
+                    "Legacy reconciliation snapshot: optional row-level rejection counts "
+                    "were not captured."
+                ),
+            }
 
     return {
-        "version": 1,
+        "version": 2,
         "scope": "required_core_source_entities",
         "entities": entities,
         "summary": totals,

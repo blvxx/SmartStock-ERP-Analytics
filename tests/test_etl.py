@@ -396,3 +396,50 @@ def test_failed_etl_persists_missing_required_schema_drift(tmp_path: Path):
         assert drift["summary"]["missing_required_columns"] == 1
     finally:
         engine.dispose()
+
+
+
+def test_etl_quarantines_invalid_optional_procurement_rows_and_records_reason_counts(tmp_path: Path):
+    data_dir = tmp_path / "optional-procurement-quality"
+    database_url = f"sqlite:///{tmp_path / 'optional-procurement-quality.db'}"
+    generate_demo_data(data_dir, seed=121, months=3)
+
+    terms = pd.read_csv(data_dir / "supplier_terms.csv")
+    terms.loc[terms.index[0], "unit_cost"] = -1
+    terms = pd.concat([terms, terms.iloc[[1]]], ignore_index=True)
+    terms.to_csv(data_dir / "supplier_terms.csv", index=False)
+
+    orders = pd.read_csv(data_dir / "open_purchase_orders.csv")
+    assert len(orders) > 1
+    orders.loc[orders.index[0], "expected_receipt_date"] = "not-a-date"
+    orders = pd.concat([orders, orders.iloc[[1]]], ignore_index=True)
+    orders.to_csv(data_dir / "open_purchase_orders.csv", index=False)
+
+    metrics = run_etl(data_dir, database_url)
+    reconciliation = metrics["reconciliation"]
+    supplier_summary = reconciliation["optional_inputs"]["supplier_terms.csv"]
+    order_summary = reconciliation["optional_inputs"]["open_purchase_orders.csv"]
+
+    assert reconciliation["summary"]["balanced"] is True
+    assert supplier_summary["source_rows"] == len(terms)
+    assert supplier_summary["validation_rejected_rows"] == 3
+    assert supplier_summary["rejected_by_reason"]["negative_unit_cost"] == 1
+    assert supplier_summary["rejected_by_reason"]["duplicate_supplier_product_key"] == 2
+    assert supplier_summary["accepted_rows"] + supplier_summary["validation_rejected_rows"] == len(terms)
+    assert order_summary["source_rows"] == len(orders)
+    assert order_summary["validation_rejected_rows"] == 3
+    assert order_summary["rejected_by_reason"]["invalid_expected_receipt_date"] == 1
+    assert order_summary["rejected_by_reason"]["duplicate_purchase_order_line"] == 2
+    assert order_summary["accepted_rows"] + order_summary["validation_rejected_rows"] == len(orders)
+    assert order_summary["included_in_core_totals"] is False
+
+    engine = get_engine(database_url)
+    try:
+        assert len(read_table(engine, "supplier_terms")) == supplier_summary["accepted_rows"]
+        assert len(read_table(engine, "open_purchase_orders")) == order_summary["accepted_rows"]
+        history = list_etl_run_summaries(engine, run_id=metrics["run_id"])
+        stored_optional = history["runs"][0]["reconciliation"]["optional_inputs"]
+        assert stored_optional["supplier_terms.csv"]["rejected_by_reason"] == supplier_summary["rejected_by_reason"]
+        assert history["runs"][0]["status"] == "success"
+    finally:
+        engine.dispose()

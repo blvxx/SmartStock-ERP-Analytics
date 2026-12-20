@@ -1,6 +1,6 @@
 # SmartStock ERP Analytics — project audit
 
-**Audit date:** 2026-12-18  
+**Audit date:** 2026-12-20  
 **Scope:** README, Python package layout, ETL/storage implementation, migrations, tests and CI workflow. Not a real-world 1C configuration audit.
 
 ## Current shape
@@ -22,6 +22,7 @@ A synthetic end-to-end ERP analytics pipeline: CSV export contract → Python ET
 - ETL now records per-file schema drift for missing required columns, additive source columns and incompatible observed types. The report is persisted on successful and failed runs and exposed by `smartstock history`.
 - Database-level backup/restore is now supported for SQLite and PostgreSQL: online SQLite snapshots are integrity-checked; PostgreSQL custom-format dumps are inspected with `pg_restore --list`; existing targets require explicit replacement approval; local dump artifacts are ignored by Git.
 - ETL persists a per-entity row reconciliation for required sources, distinguishing field/value validation rejects from unknown product/warehouse references; the Streamlit methodology page exposes this balance and a shared KPI catalogue.
+- Optional procurement inputs are validated per row: supplier terms and open PO lines produce separate source/accepted/rejected balances and reason-code counts. Valid rows continue to planning; optional counts never inflate the four-entity core balance, and snapshots store no cell values.
 - Additive columns remain in the immutable raw archive but are projected out before writes to versioned analytical tables; drift metadata contains no cell values.
 
 ## Gaps and risks
@@ -43,4 +44,4 @@ A synthetic end-to-end ERP analytics pipeline: CSV export contract → Python ET
 
 ## Next focus
 
-Make the optional procurement files expose row-level reject counts, then add reconciliation against a named 1C standard report and a configuration-specific source contract. The dashboard balance is an internal ETL check, not an external 1C reconciliation.
+Add reconciliation against a named 1C standard report and select one configuration-specific source contract (УТ, УНФ or ERP). The dashboard balance remains an internal ETL consistency check, not an external 1C reconciliation. Optional procurement row validation is now complete for the synthetic export contract.

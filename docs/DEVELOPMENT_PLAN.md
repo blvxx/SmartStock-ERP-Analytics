@@ -1,6 +1,6 @@
 # SmartStock ERP Analytics — development plan
 
-**Plan date:** 2026-12-18  
+**Plan date:** 2026-12-20  
 **Product boundary:** synthetic portfolio pipeline. Keep production integrations explicitly out of scope until there is a real configuration, data contract and test environment.
 
 ## P0 — recovery and integrity
@@ -21,7 +21,8 @@
 - [ ] Add a single documented bootstrap command/script for fresh environments.
 - [x] Add a bounded ETL run summary CLI with source batch/replay metadata, checkpoint state, row-quality counts, output counts, errors and duration.
 - [x] Add schema-drift reporting for missing required fields, additive unconsumed columns and incompatible types; persist it on successful and failed ETL runs and expose it in history.
-- [x] Add a persisted per-entity ETL row balance and Streamlit reconciliation/KPI methodology page; keep optional procurement inputs outside the core balance until row-level reject reporting is implemented.
+- [x] Add a persisted per-entity ETL row balance and Streamlit reconciliation/KPI methodology page; keep optional procurement inputs outside the core balance.
+- [x] Validate supplier terms and open purchase-order lines row by row; continue planning with valid rows and persist per-file accepted/rejected counts by reason without storing cell values in reconciliation snapshots.
 - [ ] Add small, representative fixture datasets to test empty, malformed and high-volume boundaries.
 
 ## P2 — source integration contract

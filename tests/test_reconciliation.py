@@ -116,3 +116,39 @@ def test_etl_persists_balanced_per_entity_reconciliation(tmp_path):
         assert history_reconciliation["optional_inputs"]["supplier_terms.csv"]["included_in_core_totals"] is False
     finally:
         engine.dispose()
+
+
+
+def test_optional_procurement_reconciliation_balances_rows_and_counts_reasons():
+    result = build_row_reconciliation(
+        source_rows={"sales": 0, "products": 0, "warehouses": 0, "inventory": 0},
+        accepted_rows={"sales": 0, "products": 0, "warehouses": 0, "inventory": 0},
+        validation_rejected_rows={"sales": 0, "products": 0, "warehouses": 0, "inventory": 0},
+        optional_inputs={
+            "supplier_terms.csv": {
+                "source_rows": 5,
+                "accepted_rows": 2,
+                "validation_rejected_rows": 3,
+                "rejected_by_reason": {
+                    "negative_unit_cost": 1,
+                    "duplicate_supplier_product_key": 2,
+                },
+            },
+        },
+    )
+
+    optional = result["optional_inputs"]["supplier_terms.csv"]
+    assert result["version"] == 2
+    assert result["summary"]["balanced"] is True
+    assert optional["rows_read"] == 5
+    assert optional["accepted_rows"] == 2
+    assert optional["validation_rejected_rows"] == 3
+    assert optional["rejected_by_reason"] == {
+        "duplicate_supplier_product_key": 2,
+        "negative_unit_cost": 1,
+    }
+    assert optional["unaccounted_rows"] == 0
+    assert optional["balanced"] is True
+    assert optional["included_in_core_totals"] is False
+    assert optional["row_level_reject_counts_available"] is True
+    assert "cell values" in optional["validation_note"]

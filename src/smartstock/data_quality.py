@@ -156,3 +156,103 @@ def validate_inventory_references(
         issues.loc[bad_product.loc[issues.index], "reject_reason"] += "unknown_product;"
         issues.loc[bad_warehouse.loc[issues.index], "reject_reason"] += "unknown_warehouse;"
     return issues
+
+
+
+SUPPLIER_TERMS_REQUIRED = {
+    "supplier_id", "product_id", "min_order_qty", "pack_multiple",
+    "unit_cost", "lead_time_days", "active",
+}
+OPEN_PURCHASE_ORDERS_REQUIRED = {
+    "purchase_order_id", "line_number", "supplier_id", "product_id",
+    "warehouse_id", "ordered_qty", "received_qty",
+    "expected_receipt_date", "status",
+}
+
+
+def _optional_source_row_numbers(data: pd.DataFrame) -> pd.DataFrame:
+    """Attach the physical CSV data row number to each optional source record."""
+    result = data.copy()
+    if "source_row_number" not in result.columns:
+        result.insert(0, "source_row_number", np.arange(2, len(result) + 2, dtype="int64"))
+    return result
+
+
+def validate_supplier_terms(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Validate optional supplier terms row by row instead of failing the whole file."""
+    _validate_required(df, SUPPLIER_TERMS_REQUIRED, "supplier terms")
+    data = _optional_source_row_numbers(df)
+    for col in ("supplier_id", "product_id"):
+        data[col] = data[col].astype("string").str.strip()
+
+    reasons = pd.Series("", index=data.index, dtype="string")
+    _append_reason(reasons, data["supplier_id"].isna() | data["supplier_id"].eq(""), "missing_supplier_id")
+    _append_reason(reasons, data["product_id"].isna() | data["product_id"].eq(""), "missing_product_id")
+
+    for col in ("min_order_qty", "pack_multiple", "unit_cost", "lead_time_days"):
+        data[col] = pd.to_numeric(data[col], errors="coerce")
+        finite = pd.Series(np.isfinite(data[col].to_numpy(dtype=float)), index=data.index)
+        _append_reason(reasons, data[col].isna() | ~finite, f"invalid_{col}")
+
+    _append_reason(reasons, data["min_order_qty"].lt(0), "negative_min_order_qty")
+    _append_reason(
+        reasons,
+        data["pack_multiple"].le(0) | data["pack_multiple"].mod(1).ne(0),
+        "invalid_pack_multiple",
+    )
+    _append_reason(reasons, data["unit_cost"].lt(0), "negative_unit_cost")
+    _append_reason(reasons, data["lead_time_days"].lt(0), "negative_lead_time_days")
+
+    active_values = data["active"].astype("string").str.strip().str.lower()
+    active_map = {
+        "true": True, "1": True, "yes": True, "y": True,
+        "false": False, "0": False, "no": False, "n": False,
+    }
+    data["active"] = active_values.map(active_map).astype("boolean")
+    _append_reason(reasons, data["active"].isna(), "invalid_active_flag")
+    duplicate_key = data.duplicated(["supplier_id", "product_id"], keep=False)
+    _append_reason(reasons, duplicate_key, "duplicate_supplier_product_key")
+    return _finish_validation(data, reasons)
+
+
+def validate_open_purchase_orders(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Validate optional PO lines independently, preserving valid lines for planning."""
+    _validate_required(df, OPEN_PURCHASE_ORDERS_REQUIRED, "open purchase orders")
+    data = _optional_source_row_numbers(df)
+    for col in ("purchase_order_id", "supplier_id", "product_id", "warehouse_id"):
+        data[col] = data[col].astype("string").str.strip()
+    data["status"] = data["status"].astype("string").str.strip().str.upper()
+    data["expected_receipt_date"] = pd.to_datetime(data["expected_receipt_date"], errors="coerce")
+    for col in ("line_number", "ordered_qty", "received_qty"):
+        data[col] = pd.to_numeric(data[col], errors="coerce")
+
+    reasons = pd.Series("", index=data.index, dtype="string")
+    for col in ("purchase_order_id", "supplier_id", "product_id", "warehouse_id"):
+        _append_reason(reasons, data[col].isna() | data[col].eq(""), f"missing_{col}")
+
+    finite_line = pd.Series(np.isfinite(data["line_number"].to_numpy(dtype=float)), index=data.index)
+    _append_reason(
+        reasons,
+        data["line_number"].isna()
+        | ~finite_line
+        | data["line_number"].le(0)
+        | data["line_number"].mod(1).ne(0),
+        "invalid_line_number",
+    )
+    for col in ("ordered_qty", "received_qty"):
+        finite = pd.Series(np.isfinite(data[col].to_numpy(dtype=float)), index=data.index)
+        _append_reason(reasons, data[col].isna() | ~finite, f"invalid_{col}")
+        _append_reason(reasons, data[col].lt(0), f"negative_{col}")
+    _append_reason(reasons, data["received_qty"].gt(data["ordered_qty"]), "received_exceeds_ordered")
+    _append_reason(reasons, data["expected_receipt_date"].isna(), "invalid_expected_receipt_date")
+    _append_reason(
+        reasons,
+        ~data["status"].isin({"OPEN", "PARTIAL", "CLOSED", "CANCELLED"}),
+        "invalid_order_status",
+    )
+    duplicate_key = data.duplicated(["purchase_order_id", "line_number"], keep=False)
+    _append_reason(reasons, duplicate_key, "duplicate_purchase_order_line")
+
+    accepted, rejected = _finish_validation(data, reasons)
+    accepted["line_number"] = accepted["line_number"].astype("int64")
+    return accepted, rejected

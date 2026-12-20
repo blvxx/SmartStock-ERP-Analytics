@@ -41,7 +41,11 @@ The JSON contains counts and entity names only. It does not store raw cell value
 
 ### Optional procurement inputs
 
-`supplier_terms.csv` and `open_purchase_orders.csv` are optional. Their row counts are shown separately and are not added to the four-entity balance. The procurement planner validates their input contracts and fails the ETL run when a rule is violated; it does not currently produce row-level reject records for these files. Therefore the dashboard does not label every row in these optional inputs as accepted.
+`supplier_terms.csv` and `open_purchase_orders.csv` are optional and remain outside the four-entity core balance. Each file has its own row balance: source rows = accepted rows + validation-rejected rows. Valid rows continue to procurement planning even when other rows in the same file are rejected.
+
+The persisted snapshot reports rejection counts by reason code (for example, duplicate supplier/product keys, negative supplier cost, invalid order dates or received quantity greater than ordered quantity). A row may carry more than one reason, so reason-code counts can sum to more than the rejected-row total. No cell values or business identifiers are copied into the reconciliation JSON; the immutable source batch archive remains the source for row-level investigation.
+
+Older reconciliation snapshots keep their legacy `rows_read` count and explicitly mark row-level rejection counts as unavailable. New snapshots use reconciliation version 2 for the expanded optional-input structure.
 
 Runs created before Alembic revision `20261218_0017` have no reconciliation snapshot. Failed runs that stop before source validation/reference checking also have no complete balance.
 

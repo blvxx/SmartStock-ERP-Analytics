@@ -7,8 +7,9 @@ from pathlib import Path
 import pandas as pd
 
 from .data_quality import (
-    validate_inventory, validate_inventory_references, validate_products,
-    validate_references, validate_sales, validate_warehouses,
+    validate_inventory, validate_inventory_references, validate_open_purchase_orders,
+    validate_products, validate_references, validate_sales, validate_supplier_terms,
+    validate_warehouses,
 )
 from .forecasting import run_forecasting
 from .inventory import build_replenishment
@@ -54,6 +55,29 @@ def _tag_rejects(frame: pd.DataFrame, source_table: str) -> pd.DataFrame:
     result = frame.copy()
     result["source_table"] = source_table
     return result
+
+
+def _rejection_counts_by_reason(frame: pd.DataFrame) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    if frame.empty or "reject_reason" not in frame.columns:
+        return counts
+    for value in frame["reject_reason"].fillna(""):
+        for reason in {item.strip() for item in str(value).split(";") if item.strip()}:
+            counts[reason] = counts.get(reason, 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def _optional_input_summary(
+    source_rows: int,
+    accepted_rows: int,
+    rejected: pd.DataFrame,
+) -> dict:
+    return {
+        "source_rows": source_rows,
+        "accepted_rows": accepted_rows,
+        "validation_rejected_rows": len(rejected),
+        "rejected_by_reason": _rejection_counts_by_reason(rejected),
+    }
 
 
 def run_etl(
@@ -146,6 +170,9 @@ def run_etl(
         if not inventory_ref_rejects.empty:
             inventory = inventory.drop(index=inventory_ref_rejects.index)
 
+        supplier_terms, supplier_terms_rejects = validate_supplier_terms(raw_supplier_terms)
+        open_purchase_orders, open_purchase_order_rejects = validate_open_purchase_orders(raw_open_orders)
+
         reconciliation = build_row_reconciliation(
             source_rows={
                 "sales": len(raw_sales),
@@ -170,8 +197,12 @@ def run_etl(
                 "inventory": len(inventory_ref_rejects),
             },
             optional_inputs={
-                "supplier_terms.csv": len(raw_supplier_terms),
-                "open_purchase_orders.csv": len(raw_open_orders),
+                "supplier_terms.csv": _optional_input_summary(
+                    len(raw_supplier_terms), len(supplier_terms), supplier_terms_rejects
+                ),
+                "open_purchase_orders.csv": _optional_input_summary(
+                    len(raw_open_orders), len(open_purchase_orders), open_purchase_order_rejects
+                ),
             },
         )
 
@@ -189,12 +220,16 @@ def run_etl(
         replenishment = build_replenishment(inventory, sales, products)
         inventory_economics = build_inventory_economics(inventory, sales, products)
         inventory_priority = build_inventory_priority(sales, inventory_economics)
-        if not raw_open_orders.empty:
-            raw_open_orders["expected_receipt_date"] = pd.to_datetime(raw_open_orders["expected_receipt_date"], errors="raise").dt.date
-        if not raw_supplier_terms.empty:
-            raw_supplier_terms["active"] = raw_supplier_terms["active"].astype(str).str.lower().isin({"true", "1", "yes", "y"})
+        if not open_purchase_orders.empty:
+            open_purchase_orders["expected_receipt_date"] = (
+                pd.to_datetime(open_purchase_orders["expected_receipt_date"], errors="raise").dt.date
+            )
+        # Only accepted optional procurement rows reach the planner and versioned
+        # SQL tables. The immutable source archive retains every original row.
+        supplier_terms_for_plan = supplier_terms.drop(columns=["source_row_number"], errors="ignore")
+        open_orders_for_plan = open_purchase_orders.drop(columns=["source_row_number"], errors="ignore")
         procurement_plan = build_procurement_plan(
-            replenishment, raw_supplier_terms, raw_open_orders, inventory_priority
+            replenishment, supplier_terms_for_plan, open_orders_for_plan, inventory_priority
         )
         forecasts, forecast_evaluation = run_forecasting(sales)
 
@@ -239,8 +274,8 @@ def run_etl(
             "replenishment": replenishment,
             "inventory_economics": inventory_economics,
             "inventory_priority": inventory_priority,
-            "supplier_terms": raw_supplier_terms,
-            "open_purchase_orders": raw_open_orders,
+            "supplier_terms": supplier_terms_for_plan,
+            "open_purchase_orders": open_orders_for_plan,
             "procurement_plan": procurement_plan,
             "demand_forecasts": forecasts,
             "forecast_evaluation": forecast_evaluation,
@@ -267,7 +302,11 @@ def run_etl(
             "procurement_value": float(procurement_plan["order_value"].sum()) if not procurement_plan.empty else 0.0,
             "procurement_budget_blocked_rows": int(procurement_plan["budget_status"].eq("BUDGET_BLOCKED").sum()) if not procurement_plan.empty else 0,
             "supplier_terms_rows": len(raw_supplier_terms),
+            "supplier_terms_accepted_rows": len(supplier_terms),
+            "supplier_terms_rejected_rows": len(supplier_terms_rejects),
             "open_purchase_order_lines": len(raw_open_orders),
+            "open_purchase_order_accepted_rows": len(open_purchase_orders),
+            "open_purchase_order_rejected_rows": len(open_purchase_order_rejects),
             "inventory_value": float(inventory_economics["inventory_value"].sum()) if not inventory_economics.empty else 0.0,
             "excess_stock_value": float(inventory_economics["excess_stock_value"].sum()) if not inventory_economics.empty else 0.0,
             "stockout_exposure_value": float(inventory_economics["stockout_exposure_value"].sum()) if not inventory_economics.empty else 0.0,

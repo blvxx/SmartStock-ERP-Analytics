@@ -117,19 +117,51 @@ if active_view == "Сверка и методология":
             optional_inputs = reconciliation.get("optional_inputs", {})
             if optional_inputs:
                 st.subheader("Дополнительные закупочные файлы")
-                optional_rows = [
-                    {
+                reason_labels = {
+                    "missing_supplier_id": "не указан поставщик",
+                    "missing_product_id": "не указан товар",
+                    "invalid_min_order_qty": "некорректный MOQ",
+                    "negative_min_order_qty": "отрицательный MOQ",
+                    "invalid_pack_multiple": "кратность упаковки должна быть положительным целым",
+                    "invalid_unit_cost": "некорректная цена",
+                    "negative_unit_cost": "отрицательная цена",
+                    "invalid_lead_time_days": "некорректный срок поставки",
+                    "negative_lead_time_days": "отрицательный срок поставки",
+                    "invalid_active_flag": "некорректный признак активности",
+                    "duplicate_supplier_product_key": "повтор пары поставщик/товар",
+                    "missing_purchase_order_id": "не указан номер заказа",
+                    "missing_warehouse_id": "не указан склад",
+                    "invalid_line_number": "некорректный номер строки",
+                    "invalid_ordered_qty": "некорректное заказанное количество",
+                    "negative_ordered_qty": "отрицательное заказанное количество",
+                    "invalid_received_qty": "некорректное принятое количество",
+                    "negative_received_qty": "отрицательное принятое количество",
+                    "received_exceeds_ordered": "принято больше, чем заказано",
+                    "invalid_expected_receipt_date": "некорректная дата поступления",
+                    "invalid_order_status": "неизвестный статус заказа",
+                    "duplicate_purchase_order_line": "повтор строки заказа",
+                }
+                optional_rows = []
+                for filename, row in optional_inputs.items():
+                    reasons = row.get("rejected_by_reason", {})
+                    reason_text = "; ".join(
+                        f"{reason_labels.get(code, code)}: {count}"
+                        for code, count in sorted(reasons.items())
+                    ) or "—"
+                    optional_rows.append({
                         "Файл": filename,
-                        "Прочитано строк": row["rows_read"],
+                        "Получено строк": row.get("source_rows", row.get("rows_read", 0)),
+                        "Принято": row.get("accepted_rows", "—"),
+                        "Отклонено": row.get("validation_rejected_rows", "—"),
+                        "Не учтено": row.get("unaccounted_rows", "—"),
+                        "Причины отклонений": reason_text,
                         "В основном балансе": "Нет",
-                        "Построчные отказы": "Не ведутся",
-                    }
-                    for filename, row in optional_inputs.items()
-                ]
+                    })
                 st.dataframe(pd.DataFrame(optional_rows), use_container_width=True, hide_index=True)
                 st.caption(
-                    "Ошибки правил поставщиков и открытых заказов приводят к отказу всего ETL-запуска; "
-                    "они пока не записываются как отдельные отклонённые строки."
+                    "Закупочные файлы сверяются отдельно и не входят в баланс четырёх обязательных сущностей. "
+                    "В снимке сохраняются количества строк по кодам причин, но не значения ячеек; исходные байты "
+                    "остаются в неизменяемом архиве партии."
                 )
 
     st.divider()
