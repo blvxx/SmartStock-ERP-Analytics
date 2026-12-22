@@ -6,10 +6,6 @@ SmartStock is a reproducible, end-to-end demonstration of an ERP analytics workf
 
 [![Python CI](https://github.com/blvxx/SmartStock-ERP-Analytics/actions/workflows/tests.yml/badge.svg)](https://github.com/blvxx/SmartStock-ERP-Analytics/actions/workflows/tests.yml) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-<!-- PROFILE_CARD_START -->
-<!-- Approved original 400x400 visual card. Add at assets/profile-card.webp without cropping or resizing. -->
-<!-- PROFILE_CARD_END -->
-
 > Explore the [SmartStock engineering case study](https://blvxx.github.io/portfolio/case-studies.html#smartstock) for architecture, data-integrity decisions, implementation links and current limitations.
 
 > All company, product, warehouse, document and financial data in this repository are synthetic. No real taxpayer IDs or production ERP exports are used. The 1C snippets are adaptation templates: metadata names vary by configuration and must be checked in the target infobase.
